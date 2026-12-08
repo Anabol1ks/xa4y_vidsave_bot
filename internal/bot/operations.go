@@ -17,6 +17,8 @@ type OperationalSnapshot struct {
 	AuthPilotEnabled        bool                       `json:"auth_pilot_enabled"`
 	InstagramSessionPresent bool                       `json:"instagram_session_present"`
 	TikTokSessionPresent    bool                       `json:"tiktok_session_present"`
+	InstagramSessionStatus  string                     `json:"instagram_session_status"`
+	TikTokSessionStatus     string                     `json:"tiktok_session_status"`
 	SchemaVersion           int                        `json:"schema_version"`
 	GeneratedAt             time.Time                  `json:"generated_at"`
 	StartedAt               time.Time                  `json:"started_at"`
@@ -39,13 +41,20 @@ func revision() string {
 	}
 	return ""
 }
+// Provisioning status is independent of rollout flags. A valid file is not
+// evidence that the remote account is still authenticated.
+func sessionProvisioningStatus(path string) (bool, string) {
+	if download.SessionFileReady(path) {
+		return true, "unchecked"
+	}
+	return false, "missing_or_invalid"
+}
+
 func (b *Bot) Operations(ctx context.Context) (OperationalSnapshot, error) {
 	a := OperationalSnapshot{SchemaVersion: 1, InstagramPostsEnabled: b.instagramPostsActive(), CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot(), Resources: operations.ResourcesSnapshot()}
 	a.AuthPilotEnabled = b.cfg.AuthPilotEnabled && b.cfg.SmartQueueEnabled
-	if a.AuthPilotEnabled {
-		a.InstagramSessionPresent = b.cfg.AuthPilotInstagram && download.SessionFileReady(instagramSessionPath)
-		a.TikTokSessionPresent = b.cfg.AuthPilotTikTok && download.SessionFileReady(tiktokSessionPath)
-	}
+	a.InstagramSessionPresent, a.InstagramSessionStatus = sessionProvisioningStatus(instagramSessionPath)
+	a.TikTokSessionPresent, a.TikTokSessionStatus = sessionProvisioningStatus(tiktokSessionPath)
 	if b.cfg.SmartQueueEnabled {
 		q := b.smart()
 		q.mu.Lock()
@@ -93,7 +102,7 @@ func formatOperations(a OperationalSnapshot) string {
 	fmt.Fprintf(&s, "\nСжатие: %t · активно %d/1 · успех %d/%d · ошибки %d\n", a.CompressionEnabled, a.Runtime.CompressionActive, a.Runtime.CompressionSuccess, a.Runtime.CompressionAttempts, a.Runtime.CompressionFailure)
 	fmt.Fprintf(&s, "Объём успешных сжатий: %.1f → %.1f МиБ\nДлительность: %s\n", float64(a.Runtime.CompressionInputBytes)/1048576, float64(a.Runtime.CompressionOutputBytes)/1048576, latencyText(a.Runtime.CompressionTime))
 	fmt.Fprintf(&s, "\nInstagram-посты: %t · в кэше %d\n", a.InstagramPostsEnabled, a.History.InstagramPostCacheRows)
-	fmt.Fprintf(&s, "\nAuth-пилот: %t · файлы сессий IG/TikTok: %t/%t\nПубличных попыток %d · вход: %d/%d · ошибки %d\n", a.AuthPilotEnabled, a.InstagramSessionPresent, a.TikTokSessionPresent, a.Runtime.AuthPilotPublic, a.Runtime.AuthPilotSuccess, a.Runtime.AuthPilotAttempts, a.Runtime.AuthPilotFailures)
+	fmt.Fprintf(&s, "\nAuth-пилот: %t · файлы сессий IG/TikTok: %t/%t\nСостояние IG/TikTok: %s/%s\nПубличных попыток %d · вход: %d/%d · ошибки %d\n", a.AuthPilotEnabled, a.InstagramSessionPresent, a.TikTokSessionPresent, a.InstagramSessionStatus, a.TikTokSessionStatus, a.Runtime.AuthPilotPublic, a.Runtime.AuthPilotSuccess, a.Runtime.AuthPilotAttempts, a.Runtime.AuthPilotFailures)
 	s.WriteString("\n" + resourceText(a.Resources))
 	if a.Revision != "" {
 		fmt.Fprintf(&s, "\nВерсия: %.12s", a.Revision)
