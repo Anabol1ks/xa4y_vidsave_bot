@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"xa4yy_vidsave/internal/operations"
 
 	"go.uber.org/zap"
 )
@@ -42,7 +43,8 @@ func TestTikTokVideoFallbackSuccessAndCleanup(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	var reset bool
-	got, err := DownloadTikTokVideoWithFallback(context.Background(), fallbackTestURL, "", 100, zap.NewNop(), func(p ProgressEvent) {
+	metrics := &operations.Counters{}
+	got, err := DownloadTikTokVideoWithFallback(operations.WithCounters(context.Background(), metrics), fallbackTestURL, "", 100, zap.NewNop(), func(p ProgressEvent) {
 		if !p.Known {
 			reset = true
 		}
@@ -51,6 +53,9 @@ func TestTikTokVideoFallbackSuccessAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(filepath.Dir(got.FilePath))
+	if m := metrics.Snapshot(); m.FallbackAttempts != 1 || m.FallbackSuccess != 1 || m.FallbackEligible != 1 || m.FallbackFailure != 0 {
+		t.Fatal(m)
+	}
 	if !reset {
 		t.Fatal("fallback progress not reset")
 	}

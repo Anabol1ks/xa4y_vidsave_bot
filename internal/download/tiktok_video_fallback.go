@@ -14,6 +14,7 @@ import (
 
 	"go.uber.org/zap"
 	"xa4yy_vidsave/internal/link"
+	"xa4yy_vidsave/internal/operations"
 )
 
 const tiktokFallbackMaxBytes int64 = 50 * 1024 * 1024
@@ -28,21 +29,37 @@ func DownloadTikTokVideoWithFallback(ctx context.Context, raw, proxy string, max
 	if primaryErr == nil || !errors.Is(primaryErr, ErrYtDlpExtraction) || ctx.Err() != nil {
 		return result, primaryErr
 	}
+	metrics := operations.FromContext(ctx)
+	if metrics != nil {
+		metrics.FallbackEligible.Add(1)
+	}
 	// All fallback work remains inside the original caller's deadline.
 	fallbackCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	canonical, ok := link.ResolveTikTokVideoURL(fallbackCtx, raw, nil)
 	if !ok {
+		if metrics != nil {
+			metrics.FallbackSkipped.Add(1)
+		}
 		return nil, primaryErr
 	}
 	if progress != nil {
 		progress(ProgressEvent{Known: false})
 	}
 	log.Info("trying TikTok video fallback", zap.String("extractor", "gallery-dl"))
+	if metrics != nil {
+		metrics.FallbackAttempts.Add(1)
+	}
 	result, err := downloadGalleryVideo(fallbackCtx, canonical, proxy, maxBytes)
 	if err == nil {
+		if metrics != nil {
+			metrics.FallbackSuccess.Add(1)
+		}
 		log.Info("TikTok video fallback succeeded", zap.String("extractor", "gallery-dl"))
 		return result, nil
+	}
+	if metrics != nil {
+		metrics.FallbackFailure.Add(1)
 	}
 	log.Warn("TikTok video fallback failed", zap.Error(err))
 	if ctx.Err() != nil {

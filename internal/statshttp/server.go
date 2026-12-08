@@ -25,7 +25,12 @@ func validLoopbackAddress(address string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func Handler(snapshot Snapshotter) http.Handler {
+type OperationalEndpoints struct {
+	Snapshot func(context.Context) (any, error)
+	Ready    func(context.Context) error
+}
+
+func Handler(snapshot Snapshotter, options ...OperationalEndpoints) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -47,10 +52,48 @@ func Handler(snapshot Snapshotter) http.Handler {
 			return
 		}
 	})
+	if len(options) > 0 {
+		o := options[0]
+		gate := make(chan struct{}, 1)
+		if o.Snapshot != nil {
+			mux.HandleFunc("GET /operations", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				select {
+				case gate <- struct{}{}:
+					defer func() { <-gate }()
+				default:
+					http.Error(w, "monitoring busy", http.StatusTooManyRequests)
+					return
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+				defer cancel()
+				data, e := o.Snapshot(ctx)
+				if e != nil {
+					http.Error(w, "monitoring temporarily unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				_ = json.NewEncoder(w).Encode(data)
+			})
+		}
+		if o.Ready != nil {
+			mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				if o.Ready(ctx) != nil {
+					http.Error(w, "not ready", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write([]byte("ready\n"))
+			})
+		}
+	}
 	return mux
 }
 
-func Serve(ctx context.Context, address string, snapshot Snapshotter) error {
+func Serve(ctx context.Context, address string, snapshot Snapshotter, options ...OperationalEndpoints) error {
 	if !validLoopbackAddress(address) {
 		return fmt.Errorf("analytics listen address must be a literal loopback IP: %q", address)
 	}
@@ -59,7 +102,7 @@ func Serve(ctx context.Context, address string, snapshot Snapshotter) error {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           Handler(snapshot),
+		Handler:           Handler(snapshot, options...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      12 * time.Second,

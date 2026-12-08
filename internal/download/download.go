@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"xa4yy_vidsave/internal/link"
+	"xa4yy_vidsave/internal/operations"
 
 	"go.uber.org/zap"
 )
@@ -44,7 +45,10 @@ func DownloadVideo(ctx context.Context, rawURL string, proxy string, platform li
 
 // DownloadVideoWithProgress preserves the original video/download workflow,
 // reporting only measured bytes of the current yt-dlp stream.
-func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platform link.Type, log *zap.Logger, onProgress func(ProgressEvent)) (*VideoResult, error) {
+func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platform link.Type, log *zap.Logger, onProgress func(ProgressEvent)) (result *VideoResult, err error) {
+	if c := operations.FromContext(ctx); c != nil {
+		defer func() { c.ObserveExtractor("yt-dlp", string(platform), err == nil && result != nil) }()
+	}
 	// Создаём временную директорию для скачивания
 	tmpDir, err := os.MkdirTemp("", "vidsave_*")
 	if err != nil {
@@ -101,7 +105,9 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 			zap.String("stdout", stdoutText),
 		)
 		os.RemoveAll(tmpDir)
-		if err := ctx.Err(); err != nil { return nil, err }
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("%w: %s", downloadErr, stderrText)
 	}
 

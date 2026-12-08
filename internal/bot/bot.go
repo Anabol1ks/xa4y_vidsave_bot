@@ -2,12 +2,13 @@ package bot
 
 import (
 	"context"
-"net/http"
-"time"
+	"net/http"
 	"strings"
 	"sync"
+	"time"
 	"xa4yy_vidsave/internal/config"
 	"xa4yy_vidsave/internal/link"
+	"xa4yy_vidsave/internal/operations"
 	"xa4yy_vidsave/internal/storage"
 
 	"go.uber.org/zap"
@@ -17,22 +18,24 @@ import (
 
 // Bot — основная структура бота.
 type Bot struct {
-	api           *tgbotapi.BotAPI
-	cfg           *config.Config
-	log           *zap.Logger
-	sender        *Sender
-	store         *storage.Storage
-	downloadSlots chan struct{}
+	api               *tgbotapi.BotAPI
+	cfg               *config.Config
+	log               *zap.Logger
+	sender            *Sender
+	store             *storage.Storage
+	downloadSlots     chan struct{}
 	downloadWaitSlots chan struct{}
-	downloadGate *downloadGate
-	smartOnce sync.Once
-	smartQueue *smartQueue
+	downloadGate      *downloadGate
+	smartOnce         sync.Once
+	smartQueue        *smartQueue
+	ops               operations.Counters
+	startedAt         time.Time
 	downloadWidgetAPI *downloadWidgetAPI
 }
 
 // New создаёт экземпляр бота.
 func New(cfg *config.Config, log *zap.Logger, store *storage.Storage) (*Bot, error) {
-	api, err := tgbotapi.NewBotAPIWithClient(cfg.BotToken, tgbotapi.APIEndpoint, &http.Client{Timeout: 90*time.Second})
+	api, err := tgbotapi.NewBotAPIWithClient(cfg.BotToken, tgbotapi.APIEndpoint, &http.Client{Timeout: 90 * time.Second})
 	if err != nil {
 		return nil, err
 	}
@@ -52,14 +55,15 @@ func New(cfg *config.Config, log *zap.Logger, store *storage.Storage) (*Bot, err
 	}
 
 	bot := &Bot{
-		api:           api,
-		cfg:           cfg,
-		log:           log,
-		sender:        NewSender(api, log),
-		store:         store,
-		downloadSlots: make(chan struct{}, maxConcurrentDownloads),
+		startedAt:         time.Now(),
+		api:               api,
+		cfg:               cfg,
+		log:               log,
+		sender:            NewSender(api, log),
+		store:             store,
+		downloadSlots:     make(chan struct{}, maxConcurrentDownloads),
 		downloadWaitSlots: make(chan struct{}, maxConcurrentDownloads+max(1, cfg.MaxWaitingDownloads)),
-		downloadGate: newDownloadGate(cfg),
+		downloadGate:      newDownloadGate(cfg),
 		downloadWidgetAPI: newDownloadWidgetAPI(cfg.BotToken),
 	}
 	bot.installCommandMenu()
@@ -95,13 +99,13 @@ func (b *Bot) Run(ctx context.Context) {
 // downloadWidgetActive gates Stage 3 for controlled owner pilots; no existing
 // user is affected until the feature flag is enabled.
 func (b *Bot) downloadWidgetActive(userID int64) bool {
-	if b==nil || b.cfg==nil || !b.cfg.DownloadWidgetsEnabled {
+	if b == nil || b.cfg == nil || !b.cfg.DownloadWidgetsEnabled {
 		return false
 	}
-	if len(b.cfg.DownloadWidgetPilotIDs)==0 {
+	if len(b.cfg.DownloadWidgetPilotIDs) == 0 {
 		return true // explicit enable with empty pilot = full rollout
 	}
-	_,ok:=b.cfg.DownloadWidgetPilotIDs[userID]
+	_, ok := b.cfg.DownloadWidgetPilotIDs[userID]
 	return ok
 }
 
@@ -182,25 +186,29 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 	}
 	// TikTok short links may point to /photo/ instead of /video/.
 	// Resolve only trusted TikTok HTTPS redirects when photos are enabled.
-	if b.cfg.SmartQueueEnabled && parsed.LinkType==link.TypeTikTok {
-        if link.IsTikTokShort(parsed) {
-            q:=b.smart()
-            // Bound pre-queue network resolution too. When busy, reject rather
-            // than letting arbitrary update goroutines issue HEAD requests.
-            var ok bool
-            parsed,ok=b.normalizeShare(ctx,q,parsed)
-            if !ok {
-                if b.downloadGate.shouldNotify(chatID) {
-                    b.errorWidgetOrText(chatID,replyToMessageID,"tiktok","busy","⏳ Сейчас много ссылок. Попробуй чуть позже.",isPrivate)
-                }
-                return
-            }
-        } else {parsed=link.NormalizeTikTok(ctx,parsed,nil)}
-    } else if b.photoActive(userID) && link.IsTikTokShort(parsed) {
+	if b.cfg.SmartQueueEnabled && parsed.LinkType == link.TypeTikTok {
+		if link.IsTikTokShort(parsed) {
+			q := b.smart()
+			// Bound pre-queue network resolution too. When busy, reject rather
+			// than letting arbitrary update goroutines issue HEAD requests.
+			var ok bool
+			parsed, ok = b.normalizeShare(ctx, q, parsed)
+			if !ok {
+				if b.downloadGate.shouldNotify(chatID) {
+					b.errorWidgetOrText(chatID, replyToMessageID, "tiktok", "busy", "⏳ Сейчас много ссылок. Попробуй чуть позже.", isPrivate)
+				}
+				return
+			}
+		} else {
+			parsed = link.NormalizeTikTok(ctx, parsed, nil)
+		}
+	} else if b.photoActive(userID) && link.IsTikTokShort(parsed) {
 		parsed = link.ResolveTikTokShort(ctx, parsed, nil)
 	}
 	chatKind := "private"
-	if isGroup { chatKind = "group" }
+	if isGroup {
+		chatKind = "group"
+	}
 	if parsed.IsPhoto {
 		if b.photoActive(userID) {
 			b.handleTikTokPhotos(ctx, userID, chatKind, chatID, replyToMessageID, parsed)

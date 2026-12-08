@@ -16,8 +16,8 @@ Existing widgets and text fallback remain intact.
 | --- | --- | --- |
 | 6 | TikTok multi-extractor fallback | Production |
 | 7 | Authenticated downloads for authorized, permitted media; separate session/cache, owner pilot | Research deferred; not a prerequisite |
-| 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | In progress |
-| 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Planned |
+| 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | Production; manual Telegram smoke pending |
+| 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Implemented in feature branch; CI and rollout pending |
 | 10 | Smart compression: select lower quality first; bounded FFmpeg, one transcode at a time; original up to 200 MiB subject to resource tests, target 45–47 MiB | Planned |
 | 11 | Public Instagram posts, photos, videos and ordered mixed carousels; real extractor tests before implementation | Planned |
 | 12 | Batch links per message using common bounded queue | Planned |
@@ -42,3 +42,5 @@ resource capacity justify them. Future migration to own server is a separate
 infrastructure project; assess network accessibility and platform rules then.
 
 Stage 8 implementation contract: [STAGE8_SMART_QUEUE.md](STAGE8_SMART_QUEUE.md).
+
+Stage 9 implementation contract: [STAGE9_OBSERVABILITY.md](STAGE9_OBSERVABILITY.md).
