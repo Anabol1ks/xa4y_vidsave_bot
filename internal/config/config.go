@@ -26,6 +26,7 @@ type Config struct {
 	TikTokPhotosEnabled        bool
 	TikTokVideoFallbackEnabled bool
 	SmartQueueEnabled          bool
+	BatchLinksEnabled          bool
 	SmartCompressionEnabled    bool
 	InstagramPostsEnabled      bool
 	SmartQueueTimeout          time.Duration
@@ -93,6 +94,7 @@ func Load(log *zap.Logger) *Config {
 		TikTokPhotosEnabled:        parseBool(os.Getenv("TIKTOK_PHOTO_ENABLED")),
 		TikTokVideoFallbackEnabled: parseBool(os.Getenv("TIKTOK_VIDEO_FALLBACK_ENABLED")),
 		SmartQueueEnabled:          parseBool(os.Getenv("SMART_QUEUE_ENABLED")),
+		BatchLinksEnabled:          parseBool(os.Getenv("BATCH_LINKS_ENABLED")),
 		SmartCompressionEnabled:    parseBool(os.Getenv("SMART_COMPRESSION_ENABLED")),
 		InstagramPostsEnabled:      parseBool(os.Getenv("INSTAGRAM_POSTS_ENABLED")),
 		SmartQueueTimeout:          time.Duration(max(5, parseInt(os.Getenv("SMART_QUEUE_TIMEOUT_SEC"), 120))) * time.Second,
