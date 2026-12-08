@@ -49,7 +49,11 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 	if c := operations.FromContext(ctx); c != nil {
 		defer func() { c.ObserveExtractor("yt-dlp", string(platform), err == nil && result != nil) }()
 	}
+	session, authorized := approvedSessionFrom(ctx, platform)
 	policy, smart := policyFrom(ctx)
+	if authorized && !smart {
+		return nil, ErrSessionUnavailable
+	}
 	if smart && !sufficientDisk(os.TempDir()) {
 		return nil, ErrVideoResources
 	}
@@ -62,6 +66,18 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 	outTemplate := filepath.Join(tmpDir, "video.%(ext)s")
 
 	args := ytDlpArgs(rawURL, outTemplate, proxy, platform)
+	if anonymousPilot(ctx) && !authorized {
+		args = append(args[:len(args)-1], append([]string{"--ignore-config", "--retries", "0", "--fragment-retries", "0"}, args[len(args)-1])...)
+	}
+	if authorized {
+		jar, clean, e := copyApprovedSession(session, platform)
+		if e != nil {
+			_ = os.RemoveAll(tmpDir)
+			return nil, e
+		}
+		defer clean()
+		args = append(args[:len(args)-1], append([]string{"--ignore-config", "--cookies", jar, "--retries", "0", "--fragment-retries", "0"}, args[len(args)-1])...)
+	}
 	if smart {
 		args = smartYtDlpArgs(args, policy, platform)
 	}
@@ -71,7 +87,9 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 		}, args[len(args)-1])...)
 	}
 
-	log.Debug("running yt-dlp", zap.Strings("args", args))
+	if !authorized {
+		log.Debug("running yt-dlp", zap.Strings("args", args))
+	}
 
 	cmd := exec.CommandContext(ctx, "yt-dlp", args...)
 
@@ -116,6 +134,16 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 			return nil, ErrVideoTooLarge
 		}
 		downloadErr := classifyYtDlpError(stderrText)
+		if explicitLoginRequired(stderrText) {
+			downloadErr = errors.Join(ErrYtDlpAuth, ErrLoginRequired)
+		}
+		if authorized {
+			_ = os.RemoveAll(tmpDir)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, downloadErr
+		}
 		log.Error("yt-dlp failed",
 			zap.Error(cmdErr),
 			zap.String("classified_error", downloadErr.Error()),

@@ -28,6 +28,10 @@ type Config struct {
 	SmartQueueEnabled          bool
 	SmartCompressionEnabled    bool
 	InstagramPostsEnabled      bool
+	AuthPilotEnabled           bool
+	AuthPilotInstagram         bool
+	AuthPilotTikTok            bool
+	AuthPilotSources           map[string]struct{}
 	SmartQueueTimeout          time.Duration
 	TikTokPhotoPilotIDs        map[int64]struct{}
 	MaxWaitingDownloads        int
@@ -95,6 +99,10 @@ func Load(log *zap.Logger) *Config {
 		SmartQueueEnabled:          parseBool(os.Getenv("SMART_QUEUE_ENABLED")),
 		SmartCompressionEnabled:    parseBool(os.Getenv("SMART_COMPRESSION_ENABLED")),
 		InstagramPostsEnabled:      parseBool(os.Getenv("INSTAGRAM_POSTS_ENABLED")),
+		AuthPilotEnabled:           parseBool(os.Getenv("AUTH_PILOT_ENABLED")),
+		AuthPilotInstagram:         parseBool(os.Getenv("AUTH_PILOT_INSTAGRAM")),
+		AuthPilotTikTok:            parseBool(os.Getenv("AUTH_PILOT_TIKTOK")),
+		AuthPilotSources:           parseAllowedHosts(os.Getenv("AUTH_PILOT_SOURCES")),
 		SmartQueueTimeout:          time.Duration(max(5, parseInt(os.Getenv("SMART_QUEUE_TIMEOUT_SEC"), 120))) * time.Second,
 		TikTokPhotoPilotIDs:        photoPilotIDs,
 		MaxWaitingDownloads:        max(1, parseInt(os.Getenv("MAX_WAITING_DOWNLOADS"), 6)),

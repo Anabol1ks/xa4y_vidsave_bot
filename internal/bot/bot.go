@@ -211,6 +211,10 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 	if isGroup {
 		chatKind = "group"
 	}
+	if key, raw, session, ok := b.approvedPilotSource(userID, chatID, chatKind, parsed); ok {
+		b.handleAuthPilot(ctx, userID, chatID, replyToMessageID, parsed, key, raw, session)
+		return
+	}
 	if parsed.IsInstagramPost && b.instagramPostsActive() {
 		b.handleInstagramPost(ctx, userID, chatKind, chatID, replyToMessageID, parsed)
 		return
