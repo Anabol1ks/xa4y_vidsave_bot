@@ -20,7 +20,7 @@ Existing widgets and text fallback remain intact.
 | 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Production; owner confirmed /ops |
 | 10 | Smart compression: select size-fitting formats first; bounded FFmpeg, one transcode at a time; primary source up to 200 MiB, target up to 46 MiB | Production; real large-video Telegram smoke pending |
 | 11 | Public Instagram posts, photos, videos and ordered mixed carousels | Experimental anonymous-only implementation; enable only after successful public extraction tests |
-| 12 | Batch links per message using common bounded queue | Planned |
+| 12 | Batch links per message using common bounded queue | Experimental; flag off pending CI and Telegram smoke |
 | 13 | Owner-only Telegram Mini App: authenticated operational dashboard | Future |
 
 ## Owner Mini App (future)
@@ -48,3 +48,5 @@ Stage 9 implementation contract: [STAGE9_OBSERVABILITY.md](STAGE9_OBSERVABILITY.
 Stage 10 implementation contract: [STAGE10_SMART_COMPRESSION.md](STAGE10_SMART_COMPRESSION.md).
 
 Stage 11 contract and source-access blocker: [STAGE11_INSTAGRAM_POSTS.md](STAGE11_INSTAGRAM_POSTS.md).
+
+Stage 12 implementation contract: [STAGE12_BATCH_LINKS.md](STAGE12_BATCH_LINKS.md).

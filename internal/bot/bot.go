@@ -160,8 +160,14 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 		return
 	}
 
-	parsed, ok := firstSupportedLink(msg, b.cfg.AllowedHosts)
-	if !ok {
+	var parsedLinks []link.Parsed
+	var truncated bool
+	if b.cfg.BatchLinksEnabled && b.cfg.SmartQueueEnabled {
+		parsedLinks, truncated = supportedBatchLinks(msg, b.cfg.AllowedHosts, smartPerUser)
+	} else if parsed, ok := firstSupportedLink(msg, b.cfg.AllowedHosts); ok {
+		parsedLinks = []link.Parsed{parsed}
+	}
+	if len(parsedLinks) == 0 {
 		// В группах обычные сообщения и неподдерживаемые ссылки игнорируются без шума.
 		if isGroup {
 			return
@@ -186,6 +192,24 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 	if msg.From != nil {
 		userID = msg.From.ID
 	}
+	chatKind := "private"
+	if isGroup {
+		chatKind = "group"
+	}
+	if truncated && (isPrivate || b.downloadGate.shouldNotify(chatID)) {
+		b.sender.TextReply(chatID, replyToMessageID, "За одно сообщение обрабатываю до 3 разных ссылок. Остальные пришли отдельно.")
+	}
+	for _, parsed := range parsedLinks {
+		if ctx.Err() != nil {
+			return
+		}
+		b.handleParsedLink(ctx, userID, chatKind, chatID, replyToMessageID, parsed)
+	}
+}
+
+// Each batch item goes through the same admission, cache and queue as a single link.
+func (b *Bot) handleParsedLink(ctx context.Context, userID int64, chatKind string, chatID int64, replyToMessageID int, parsed link.Parsed) {
+	isPrivate := chatKind == "private"
 	// TikTok short links may point to /photo/ instead of /video/.
 	// Resolve only trusted TikTok HTTPS redirects when photos are enabled.
 	if b.cfg.SmartQueueEnabled && parsed.LinkType == link.TypeTikTok {
@@ -206,10 +230,6 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 		}
 	} else if b.photoActive(userID) && link.IsTikTokShort(parsed) {
 		parsed = link.ResolveTikTokShort(ctx, parsed, nil)
-	}
-	chatKind := "private"
-	if isGroup {
-		chatKind = "group"
 	}
 	if parsed.IsInstagramPost && b.instagramPostsActive() {
 		b.handleInstagramPost(ctx, userID, chatKind, chatID, replyToMessageID, parsed)
