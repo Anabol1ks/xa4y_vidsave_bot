@@ -8,6 +8,7 @@ import (
 
 	"go.uber.org/zap"
 	"xa4yy_vidsave/internal/link"
+	"xa4yy_vidsave/internal/storage"
 )
 
 const smartWorkers = 3
@@ -16,11 +17,12 @@ const smartPerUser = 3
 const smartPerUserMinute = 10
 
 type sharedResult struct {
-	status   string
-	videoID  string
-	photoIDs []string
-	code     string
-	text     string
+	status         string
+	videoID        string
+	photoIDs       []string
+	instagramItems []storage.InstagramFile
+	code           string
+	text           string
 }
 
 type smartJob struct {

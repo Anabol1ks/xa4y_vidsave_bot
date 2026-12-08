@@ -44,7 +44,7 @@ func (w *Window) Snapshot() Distribution {
 
 type Counters struct {
 	extractorMu sync.Mutex
-	extractors  [4]ExtractorHealth
+	extractors  [5]ExtractorHealth
 
 	QueueWait              Window
 	FallbackEligible       atomic.Uint64
@@ -126,6 +126,8 @@ func (c *Counters) ObserveExtractor(name, platform string, success bool) {
 		index = 2
 	case name == "gallery-dl-photo" && platform == "tiktok":
 		index = 3
+	case name == "gallery-dl-post" && platform == "instagram":
+		index = 4
 	}
 	if index < 0 {
 		return
@@ -148,7 +150,7 @@ func (c *Counters) ObserveExtractor(name, platform string, success bool) {
 func (c *Counters) extractorSnapshot() []ExtractorHealth {
 	c.extractorMu.Lock()
 	defer c.extractorMu.Unlock()
-	a := make([]ExtractorHealth, 0, 4)
+	a := make([]ExtractorHealth, 0, 5)
 	for _, v := range c.extractors {
 		if v.Attempts > 0 {
 			a = append(a, v)

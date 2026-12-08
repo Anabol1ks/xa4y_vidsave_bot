@@ -211,6 +211,10 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 	if isGroup {
 		chatKind = "group"
 	}
+	if parsed.IsInstagramPost && b.instagramPostsActive() {
+		b.handleInstagramPost(ctx, userID, chatKind, chatID, replyToMessageID, parsed)
+		return
+	}
 	if parsed.IsPhoto {
 		if b.photoActive(userID) {
 			b.handleTikTokPhotos(ctx, userID, chatKind, chatID, replyToMessageID, parsed)

@@ -29,14 +29,15 @@ type Parsed struct {
 	Port     string
 	Path     string
 
-	LinkType Type
-	VideoID  string
-	IsPhoto  bool // TikTok image post, distinct from a video
+	LinkType        Type
+	VideoID         string
+	IsPhoto         bool // TikTok image post, distinct from a video
+	IsInstagramPost bool
 }
 
 var (
 	// TikTok стандартный: /@user/video/12345
-	reTikTok = regexp.MustCompile(`^/@([^/]+)/video/(\d+)/?$`)
+	reTikTok      = regexp.MustCompile(`^/@([^/]+)/video/(\d+)/?$`)
 	reTikTokPhoto = regexp.MustCompile(`^/@([^/]+)/photo/(\d+)/?$`)
 	// TikTok короткая ссылка на www/основном домене: /t/CODE
 	reTikTokShort = regexp.MustCompile(`^/t/(\w+)/?$`)
@@ -45,7 +46,7 @@ var (
 	// Instagram
 	reInstagram = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
 	// YouTube Shorts video IDs consist of 11 URL-safe characters.
-	reYouTubeShorts   = regexp.MustCompile(`^/shorts/([A-Za-z0-9_-]{11})/?$`)
+	reYouTubeShorts = regexp.MustCompile(`^/shorts/([A-Za-z0-9_-]{11})/?$`)
 )
 
 // tikTokShortDomains — поддомены, на которых код видео идёт прямо в корне пути.
@@ -117,7 +118,7 @@ func parseTikTok(p Parsed) (Parsed, error) {
 		p.LinkType = TypeTikTok
 		p.VideoID = m[2]
 		p.IsPhoto = true
-		return p,nil
+		return p, nil
 	}
 	// Стандартная ссылка: /@user/video/12345
 	if m := reTikTok.FindStringSubmatch(p.Path); len(m) == 3 {
@@ -149,6 +150,7 @@ func parseInstagram(p Parsed) (Parsed, error) {
 	if m := reInstagram.FindStringSubmatch(p.Path); len(m) == 2 {
 		p.LinkType = TypeInstagram
 		p.VideoID = m[1]
+		p.IsInstagramPost = strings.HasPrefix(p.Path, "/p/") && len(p.VideoID) <= 28 && (p.Hostname == "instagram.com" || p.Hostname == "www.instagram.com")
 		return p, nil
 	}
 	return Parsed{}, ErrUnknownFormat
@@ -157,7 +159,9 @@ func parseInstagram(p Parsed) (Parsed, error) {
 // parseYouTube accepts individual Shorts and short share links, but not playlists.
 func parseYouTube(p Parsed) (Parsed, error) {
 	// youtu.be is an ambiguous share URL, not proof of a Short.
-	if isYouTubeShortDomain(p.Hostname) { return Parsed{}, ErrUnknownFormat }
+	if isYouTubeShortDomain(p.Hostname) {
+		return Parsed{}, ErrUnknownFormat
+	}
 	match := reYouTubeShorts.FindStringSubmatch(p.Path)
 	if len(match) != 2 {
 		return Parsed{}, ErrUnknownFormat
@@ -184,8 +188,10 @@ func isAllowed(p Parsed, allowed map[string]struct{}) bool {
 
 // IsNonShortYouTubeURL recognizes a YouTube URL rejected by the Shorts-only policy.
 func IsNonShortYouTubeURL(raw string) bool {
- u,err:=url.Parse(strings.TrimSpace(raw))
- if err!=nil||u.Host=="" {return false}
- h:=strings.ToLower(u.Hostname())
- return (isYouTubeDomain(h)||isYouTubeShortDomain(h)) && (isYouTubeShortDomain(h)||!reYouTubeShorts.MatchString(u.Path))
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return (isYouTubeDomain(h) || isYouTubeShortDomain(h)) && (isYouTubeShortDomain(h) || !reYouTubeShorts.MatchString(u.Path))
 }

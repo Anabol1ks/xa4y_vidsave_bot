@@ -13,15 +13,16 @@ import (
 )
 
 type OperationalSnapshot struct {
-	SchemaVersion      int                        `json:"schema_version"`
-	GeneratedAt        time.Time                  `json:"generated_at"`
-	StartedAt          time.Time                  `json:"started_at"`
-	Revision           string                     `json:"revision,omitempty"`
-	Queue              operations.Queue           `json:"queue"`
-	Runtime            operations.RuntimeCounters `json:"runtime_since_start"`
-	Resources          operations.Resources       `json:"resources"`
-	History            storage.OperationalHistory `json:"history"`
-	CompressionEnabled bool                       `json:"compression_enabled"`
+	SchemaVersion         int                        `json:"schema_version"`
+	GeneratedAt           time.Time                  `json:"generated_at"`
+	StartedAt             time.Time                  `json:"started_at"`
+	Revision              string                     `json:"revision,omitempty"`
+	Queue                 operations.Queue           `json:"queue"`
+	Runtime               operations.RuntimeCounters `json:"runtime_since_start"`
+	Resources             operations.Resources       `json:"resources"`
+	History               storage.OperationalHistory `json:"history"`
+	InstagramPostsEnabled bool                       `json:"instagram_posts_enabled"`
+	CompressionEnabled    bool                       `json:"compression_enabled"`
 }
 
 func revision() string {
@@ -35,7 +36,7 @@ func revision() string {
 	return ""
 }
 func (b *Bot) Operations(ctx context.Context) (OperationalSnapshot, error) {
-	a := OperationalSnapshot{SchemaVersion: 1, CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot(), Resources: operations.ResourcesSnapshot()}
+	a := OperationalSnapshot{SchemaVersion: 1, InstagramPostsEnabled: b.instagramPostsActive(), CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot(), Resources: operations.ResourcesSnapshot()}
 	if b.cfg.SmartQueueEnabled {
 		q := b.smart()
 		q.mu.Lock()
@@ -82,6 +83,7 @@ func formatOperations(a OperationalSnapshot) string {
 	}
 	fmt.Fprintf(&s, "\nСжатие: %t · активно %d/1 · успех %d/%d · ошибки %d\n", a.CompressionEnabled, a.Runtime.CompressionActive, a.Runtime.CompressionSuccess, a.Runtime.CompressionAttempts, a.Runtime.CompressionFailure)
 	fmt.Fprintf(&s, "Объём успешных сжатий: %.1f → %.1f МиБ\nДлительность: %s\n", float64(a.Runtime.CompressionInputBytes)/1048576, float64(a.Runtime.CompressionOutputBytes)/1048576, latencyText(a.Runtime.CompressionTime))
+	fmt.Fprintf(&s, "\nInstagram-посты: %t · в кэше %d\n", a.InstagramPostsEnabled, a.History.InstagramPostCacheRows)
 	s.WriteString("\n" + resourceText(a.Resources))
 	if a.Revision != "" {
 		fmt.Fprintf(&s, "\nВерсия: %.12s", a.Revision)
