@@ -43,12 +43,8 @@ func (w *Window) Snapshot() Distribution {
 }
 
 type Counters struct {
-	AuthPilotPublic   atomic.Uint64
-	AuthPilotAttempts atomic.Uint64
-	AuthPilotSuccess  atomic.Uint64
-	AuthPilotFailures atomic.Uint64
-	extractorMu       sync.Mutex
-	extractors        [5]ExtractorHealth
+	extractorMu sync.Mutex
+	extractors  [5]ExtractorHealth
 
 	QueueWait              Window
 	FallbackEligible       atomic.Uint64
@@ -67,10 +63,6 @@ type Counters struct {
 	CompressionTime        Window
 }
 type RuntimeCounters struct {
-	AuthPilotPublic        uint64            `json:"auth_pilot_public"`
-	AuthPilotAttempts      uint64            `json:"auth_pilot_attempts"`
-	AuthPilotSuccess       uint64            `json:"auth_pilot_success"`
-	AuthPilotFailures      uint64            `json:"auth_pilot_failures"`
 	Extractors             []ExtractorHealth `json:"extractors"`
 	QueueWait              Distribution      `json:"queue_wait_recent"`
 	FallbackEligible       uint64            `json:"fallback_eligible"`
@@ -90,7 +82,7 @@ type RuntimeCounters struct {
 }
 
 func (c *Counters) Snapshot() RuntimeCounters {
-	return RuntimeCounters{AuthPilotPublic: c.AuthPilotPublic.Load(), AuthPilotAttempts: c.AuthPilotAttempts.Load(), AuthPilotSuccess: c.AuthPilotSuccess.Load(), AuthPilotFailures: c.AuthPilotFailures.Load(), Extractors: c.extractorSnapshot(), QueueWait: c.QueueWait.Snapshot(), FallbackEligible: c.FallbackEligible.Load(), FallbackSkipped: c.FallbackSkipped.Load(), FallbackAttempts: c.FallbackAttempts.Load(), FallbackSuccess: c.FallbackSuccess.Load(), FallbackFailure: c.FallbackFailure.Load(), CacheSendFailures: c.CacheSendFailures.Load(), StaleVideoIDs: c.StaleVideoIDs.Load(), CompressionActive: c.CompressionActive.Load(), CompressionAttempts: c.CompressionAttempts.Load(), CompressionSuccess: c.CompressionSuccess.Load(), CompressionFailure: c.CompressionFailure.Load(), CompressionInputBytes: c.CompressionInputBytes.Load(), CompressionOutputBytes: c.CompressionOutputBytes.Load(), CompressionTime: c.CompressionTime.Snapshot()}
+	return RuntimeCounters{Extractors: c.extractorSnapshot(), QueueWait: c.QueueWait.Snapshot(), FallbackEligible: c.FallbackEligible.Load(), FallbackSkipped: c.FallbackSkipped.Load(), FallbackAttempts: c.FallbackAttempts.Load(), FallbackSuccess: c.FallbackSuccess.Load(), FallbackFailure: c.FallbackFailure.Load(), CacheSendFailures: c.CacheSendFailures.Load(), StaleVideoIDs: c.StaleVideoIDs.Load(), CompressionActive: c.CompressionActive.Load(), CompressionAttempts: c.CompressionAttempts.Load(), CompressionSuccess: c.CompressionSuccess.Load(), CompressionFailure: c.CompressionFailure.Load(), CompressionInputBytes: c.CompressionInputBytes.Load(), CompressionOutputBytes: c.CompressionOutputBytes.Load(), CompressionTime: c.CompressionTime.Snapshot()}
 }
 
 type key struct{}

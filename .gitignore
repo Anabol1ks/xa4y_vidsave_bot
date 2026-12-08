@@ -1,9 +1,3 @@
 .env
 *.html
 pgdata/
-
-# Never commit credentials or browser session files
-*.cookies
-cookies.txt
-*.cookies.txt
-auth-sessions/
