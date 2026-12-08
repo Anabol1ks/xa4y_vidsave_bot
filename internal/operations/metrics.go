@@ -46,29 +46,43 @@ type Counters struct {
 	extractorMu sync.Mutex
 	extractors  [4]ExtractorHealth
 
-	QueueWait         Window
-	FallbackEligible  atomic.Uint64
-	FallbackSkipped   atomic.Uint64
-	FallbackAttempts  atomic.Uint64
-	FallbackSuccess   atomic.Uint64
-	FallbackFailure   atomic.Uint64
-	CacheSendFailures atomic.Uint64
-	StaleVideoIDs     atomic.Uint64
+	QueueWait              Window
+	FallbackEligible       atomic.Uint64
+	FallbackSkipped        atomic.Uint64
+	FallbackAttempts       atomic.Uint64
+	FallbackSuccess        atomic.Uint64
+	FallbackFailure        atomic.Uint64
+	CacheSendFailures      atomic.Uint64
+	StaleVideoIDs          atomic.Uint64
+	CompressionActive      atomic.Int64
+	CompressionAttempts    atomic.Uint64
+	CompressionSuccess     atomic.Uint64
+	CompressionFailure     atomic.Uint64
+	CompressionInputBytes  atomic.Uint64
+	CompressionOutputBytes atomic.Uint64
+	CompressionTime        Window
 }
 type RuntimeCounters struct {
-	Extractors        []ExtractorHealth `json:"extractors"`
-	QueueWait         Distribution      `json:"queue_wait_recent"`
-	FallbackEligible  uint64            `json:"fallback_eligible"`
-	FallbackSkipped   uint64            `json:"fallback_skipped"`
-	FallbackAttempts  uint64            `json:"fallback_attempts"`
-	FallbackSuccess   uint64            `json:"fallback_success"`
-	FallbackFailure   uint64            `json:"fallback_failure"`
-	CacheSendFailures uint64            `json:"cache_send_failures"`
-	StaleVideoIDs     uint64            `json:"stale_video_ids"`
+	Extractors             []ExtractorHealth `json:"extractors"`
+	QueueWait              Distribution      `json:"queue_wait_recent"`
+	FallbackEligible       uint64            `json:"fallback_eligible"`
+	FallbackSkipped        uint64            `json:"fallback_skipped"`
+	FallbackAttempts       uint64            `json:"fallback_attempts"`
+	FallbackSuccess        uint64            `json:"fallback_success"`
+	FallbackFailure        uint64            `json:"fallback_failure"`
+	CacheSendFailures      uint64            `json:"cache_send_failures"`
+	StaleVideoIDs          uint64            `json:"stale_video_ids"`
+	CompressionActive      int64             `json:"compression_active"`
+	CompressionAttempts    uint64            `json:"compression_attempts"`
+	CompressionSuccess     uint64            `json:"compression_success"`
+	CompressionFailure     uint64            `json:"compression_failure"`
+	CompressionInputBytes  uint64            `json:"compression_input_bytes"`
+	CompressionOutputBytes uint64            `json:"compression_output_bytes"`
+	CompressionTime        Distribution      `json:"compression_time_recent"`
 }
 
 func (c *Counters) Snapshot() RuntimeCounters {
-	return RuntimeCounters{Extractors: c.extractorSnapshot(), QueueWait: c.QueueWait.Snapshot(), FallbackEligible: c.FallbackEligible.Load(), FallbackSkipped: c.FallbackSkipped.Load(), FallbackAttempts: c.FallbackAttempts.Load(), FallbackSuccess: c.FallbackSuccess.Load(), FallbackFailure: c.FallbackFailure.Load(), CacheSendFailures: c.CacheSendFailures.Load(), StaleVideoIDs: c.StaleVideoIDs.Load()}
+	return RuntimeCounters{Extractors: c.extractorSnapshot(), QueueWait: c.QueueWait.Snapshot(), FallbackEligible: c.FallbackEligible.Load(), FallbackSkipped: c.FallbackSkipped.Load(), FallbackAttempts: c.FallbackAttempts.Load(), FallbackSuccess: c.FallbackSuccess.Load(), FallbackFailure: c.FallbackFailure.Load(), CacheSendFailures: c.CacheSendFailures.Load(), StaleVideoIDs: c.StaleVideoIDs.Load(), CompressionActive: c.CompressionActive.Load(), CompressionAttempts: c.CompressionAttempts.Load(), CompressionSuccess: c.CompressionSuccess.Load(), CompressionFailure: c.CompressionFailure.Load(), CompressionInputBytes: c.CompressionInputBytes.Load(), CompressionOutputBytes: c.CompressionOutputBytes.Load(), CompressionTime: c.CompressionTime.Snapshot()}
 }
 
 type key struct{}

@@ -249,7 +249,14 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	var result *download.VideoResult
 	if job != nil {
 		jobCtx, cancel := context.WithTimeout(ctx, b.mediaTimeout())
+		if b.compressionEnabled() {
+			jobCtx = download.WithVideoPolicy(jobCtx, b.cfg.MaxDownloadBytes, b.videoSendLimit())
+		}
 		result, err = b.extractVideo(jobCtx, parsed, callback)
+		if err == nil && b.compressionEnabled() {
+			progress.stage("preparing")
+			result, err = b.prepareSmartVideo(jobCtx, result)
+		}
 		cancel()
 	} else if staged {
 		result, err = b.downloadVideoWithProgress(ctx, parsed, callback)
@@ -265,6 +272,15 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 			if b.downloadGate.shouldNotify(chatID) {
 				progress.showError("busy", "⏳ Сейчас все загрузки заняты. Отправь ссылку чуть позже.")
 			}
+		case errors.Is(err, download.ErrVideoTooLarge):
+			status = "too_large"
+			progress.showError("too_large", "Видео превышает допустимый размер 😕")
+		case errors.Is(err, download.ErrVideoResources):
+			status = "resource_limit"
+			progress.showError("resource_limit", "Сейчас не хватает ресурсов для обработки видео. Попробуй позже.")
+		case errors.Is(err, download.ErrVideoCompression):
+			status = "compression_error"
+			progress.showError("compression_error", "Не удалось безопасно сжать видео для Telegram. Попробуй другую ссылку.")
 		case errors.Is(err, download.ErrYtDlpPrivate):
 			status = "private_video"
 			progress.showError("private_video", "это видео закрыто настройками приватности 😕\nпопробуй другую публичную ссылку"+errorContact)

@@ -49,6 +49,10 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 	if c := operations.FromContext(ctx); c != nil {
 		defer func() { c.ObserveExtractor("yt-dlp", string(platform), err == nil && result != nil) }()
 	}
+	policy, smart := policyFrom(ctx)
+	if smart && !sufficientDisk(os.TempDir()) {
+		return nil, ErrVideoResources
+	}
 	// Создаём временную директорию для скачивания
 	tmpDir, err := os.MkdirTemp("", "vidsave_*")
 	if err != nil {
@@ -58,6 +62,9 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 	outTemplate := filepath.Join(tmpDir, "video.%(ext)s")
 
 	args := ytDlpArgs(rawURL, outTemplate, proxy, platform)
+	if smart {
+		args = smartYtDlpArgs(args, policy, platform)
+	}
 	if onProgress != nil {
 		args = append(args[:len(args)-1], append([]string{
 			"--progress", "--newline", "--no-color", "--progress-template", progressTemplate,
@@ -70,7 +77,7 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 
 	var stdout, stderr bytes.Buffer
 	var stdoutCapture, stderrCapture *progressWriter
-	if onProgress != nil {
+	if onProgress != nil || smart {
 		// --print after_move:filepath implies --quiet; yt-dlp can send its
 		// --progress-template to stdout, not stderr. Parse BOTH streams,
 		// while retaining the non-progress stdout line containing filepath.
@@ -80,7 +87,9 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 		callback := func(event ProgressEvent) {
 			progressMu.Lock()
 			defer progressMu.Unlock()
-			onProgress(event)
+			if onProgress != nil {
+				onProgress(event)
+			}
 		}
 		stdoutCapture = &progressWriter{callback: callback}
 		stderrCapture = &progressWriter{callback: callback}
@@ -90,13 +99,22 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 	}
-	cmdErr := cmd.Run()
+	var cmdErr error
+	if smart {
+		cmdErr = runBounded(ctx, cmd, tmpDir, policy.maxInput, 2*policy.maxInput+32*MiB)
+	} else {
+		cmdErr = cmd.Run()
+	}
 	stdoutText, stderrText := stdout.String(), stderr.String()
 	if stdoutCapture != nil {
 		stdoutText = stdoutCapture.diagnostic()
 		stderrText = stderrCapture.diagnostic()
 	}
 	if cmdErr != nil {
+		if smart && errors.Is(cmdErr, ErrVideoTooLarge) {
+			_ = os.RemoveAll(tmpDir)
+			return nil, ErrVideoTooLarge
+		}
 		downloadErr := classifyYtDlpError(stderrText)
 		log.Error("yt-dlp failed",
 			zap.Error(cmdErr),
@@ -111,6 +129,26 @@ func DownloadVideoWithProgress(ctx context.Context, rawURL, proxy string, platfo
 		return nil, fmt.Errorf("%w: %s", downloadErr, stderrText)
 	}
 
+	if smart {
+		path, e := safeFinalVideo(stdoutText, tmpDir)
+		if e != nil {
+			_ = os.RemoveAll(tmpDir)
+			msg := strings.ToLower(stdoutText + " " + stderrText)
+			if strings.Contains(msg, "does not pass filter") && platform == link.TypeYouTube {
+				return nil, ErrVideoTooLong
+			}
+			if strings.Contains(msg, "larger than max-filesize") || strings.Contains(msg, "larger than the maximum file size") {
+				return nil, ErrVideoTooLarge
+			}
+			return nil, e
+		}
+		size, e := regularSize(path)
+		if e != nil || size > policy.maxInput {
+			_ = os.RemoveAll(tmpDir)
+			return nil, ErrVideoTooLarge
+		}
+		return &VideoResult{FilePath: path}, nil
+	}
 	// --print after_move:filepath выводит путь к итоговому файлу в stdout
 	filePath := finalFilePath(stdoutText, tmpDir)
 	log.Debug("yt-dlp output path", zap.String("raw_stdout", filePath))
