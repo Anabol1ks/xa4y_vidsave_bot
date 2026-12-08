@@ -74,14 +74,14 @@ func formatStats(a storage.AnalyticsSnapshot) string {
 			"🎬 Запросы (с запуска учёта)\n"+
 			"Всего: %d · Успешно: %d · Ошибок: %d\n"+
 			"Успешность: %s\n"+
-			"Из кэша Telegram: %d · По SHA256: %d\n\n"+
+			"Из кэша Telegram: %d · По SHA256: %d\nОбъединённые запросы: %d\n\n"+
 			"📆 24 ч: %d / %d (%s)\n"+
 			"7 д: %d / %d (%s)\n"+
 			"30 д: %d / %d (%s)\n\n"+
 			"💾 Исторический кэш: %d ссылок, %d повторных обращений\n",
 		a.Users, a.NewUsers24h, a.DAU, a.WAU, a.MAU,
 		a.Requests, a.Success, a.Failed, successRate(a.Success, a.Requests),
-		a.SourceCache, a.HashCache,
+		a.SourceCache, a.HashCache, a.SharedCache,
 		a.Success24h, a.Requests24h, successRate(a.Success24h, a.Requests24h),
 		a.Success7d, a.Requests7d, successRate(a.Success7d, a.Requests7d),
 		a.Success30d, a.Requests30d, successRate(a.Success30d, a.Requests30d),

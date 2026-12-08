@@ -25,6 +25,8 @@ type Config struct {
 	DownloadWidgetPilotIDs map[int64]struct{}
 	TikTokPhotosEnabled bool
 	TikTokVideoFallbackEnabled bool
+	SmartQueueEnabled bool
+	SmartQueueTimeout time.Duration
 	TikTokPhotoPilotIDs map[int64]struct{}
 	MaxWaitingDownloads int
 	DownloadQueueTimeout time.Duration
@@ -88,6 +90,8 @@ func Load(log *zap.Logger) *Config {
 		DownloadWidgetPilotIDs: pilotIDs,
 		TikTokPhotosEnabled: parseBool(os.Getenv("TIKTOK_PHOTO_ENABLED")),
 		TikTokVideoFallbackEnabled: parseBool(os.Getenv("TIKTOK_VIDEO_FALLBACK_ENABLED")),
+		SmartQueueEnabled: parseBool(os.Getenv("SMART_QUEUE_ENABLED")),
+		SmartQueueTimeout: time.Duration(max(5, parseInt(os.Getenv("SMART_QUEUE_TIMEOUT_SEC"), 120))) * time.Second,
 		TikTokPhotoPilotIDs: photoPilotIDs,
 		MaxWaitingDownloads: max(1, parseInt(os.Getenv("MAX_WAITING_DOWNLOADS"), 6)),
 		DownloadQueueTimeout: time.Duration(max(5, parseInt(os.Getenv("DOWNLOAD_QUEUE_TIMEOUT_SEC"), 20))) * time.Second,

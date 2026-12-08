@@ -69,3 +69,23 @@ func TestTikTokPhotoDirectAndHostSafety(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeTikTokVideoAndPhoto(t *testing.T) {
+	ctx := context.Background()
+	share, _ := Parse("https://vt.tiktok.com/ZSabc/", nil)
+	direct, _ := Parse("https://www.tiktok.com/@u/video/123?tracking=1", nil)
+	canonical := NormalizeTikTok(ctx, direct, nil)
+	resolved := NormalizeTikTok(ctx, share, testRedirectTransport("https://www.tiktok.com/@u/video/123?_t=1"))
+	if resolved.VideoID != "123" || resolved.Raw != canonical.Raw || resolved.IsPhoto {
+		t.Fatalf("not normalized: %+v %+v", resolved, canonical)
+	}
+	photo := NormalizeTikTok(ctx, share, testRedirectTransport("https://www.tiktok.com/@u/photo/123?_t=1"))
+	if !photo.IsPhoto || photo.VideoID != "123" {
+		t.Fatal(photo)
+	}
+	for _, url := range []string{"https://example.com/@u/video/123", "http://www.tiktok.com/@u/video/123", "https://www.tiktok.com:444/@u/video/123", "https://user@www.tiktok.com/@u/video/123", "https://evil.tiktok.com/@u/video/123"} {
+		if got := NormalizeTikTok(ctx, share, testRedirectTransport(url)); got.Raw != share.Raw {
+			t.Fatal("unsafe redirect", got)
+		}
+	}
+}

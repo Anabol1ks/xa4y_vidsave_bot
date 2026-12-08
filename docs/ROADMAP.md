@@ -1,0 +1,44 @@
+# XA4Y — roadmap (2026-12-08)
+
+## Product decisions
+
+Reliability, fast delivery and minimal chat noise before growth or monetization.
+Keep the existing VPS, Go, PostgreSQL and Docker. Exactly three global media
+jobs; no Redis/Kafka. Keep cache as Telegram file IDs, not permanent media.
+Groups: one temporary "⏳ сек, качаю" message per accepted non-cached request,
+delete only the bot's status after delivery/failure; keep user messages/media.
+No retry buttons. Explicit YouTube Shorts only; ordinary YouTube ignored in groups.
+Existing widgets and text fallback remain intact.
+
+## Implementation order
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 6 | TikTok multi-extractor fallback | Production |
+| 7 | Authenticated downloads for authorized, permitted media; separate session/cache, owner pilot | Research deferred; not a prerequisite |
+| 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | In progress |
+| 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Planned |
+| 10 | Smart compression: select lower quality first; bounded FFmpeg, one transcode at a time; original up to 200 MiB subject to resource tests, target 45–47 MiB | Planned |
+| 11 | Public Instagram posts, photos, videos and ordered mixed carousels; real extractor tests before implementation | Planned |
+| 12 | Batch links per message using common bounded queue | Planned |
+| 13 | Owner-only Telegram Mini App: authenticated operational dashboard | Future |
+
+## Owner Mini App (future)
+
+Private owner-only dashboard, independent of HTML message widgets: daily/weekly
+active users, first successful downloads, success by platform, failure reasons,
+p50/p95 latency, queue/running/merged requests, cache hits, extractor health,
+CPU/RAM/disk, deployment version and alerts. Read-only first; validate signed
+Telegram initData on server, short-lived session and owner allowlist; never
+expose raw tokens, cookies, private URLs or unrestricted admin endpoints.
+No new public HTTP service or frontend deployment until this stage is approved.
+
+## Deferred / excluded
+
+Group-specific configuration only on demand; no language picker, download
+history or audio extraction now. New platforms deferred. Transcription/AI,
+public Mini App, Telegram Stars and subscriptions deferred until growth and
+resource capacity justify them. Future migration to own server is a separate
+infrastructure project; assess network accessibility and platform rules then.
+
+Stage 8 implementation contract: [STAGE8_SMART_QUEUE.md](STAGE8_SMART_QUEUE.md).

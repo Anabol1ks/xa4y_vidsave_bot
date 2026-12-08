@@ -21,13 +21,15 @@ const (
 // Presentation only. If widget API fails, the original text status is used.
 // No widget action can start a new download; no callback buttons are present.
 type downloadStatus struct {
-	b           *Bot
-	chatID      int64
-	replyID     int
-	textMessage *tgbotapi.Message
-	widget      *downloadWidgetSession
-	errorCode   string
-	errorText   string
+	b               *Bot
+	chatID          int64
+	replyID         int
+	textMessage     *tgbotapi.Message
+	widget          *downloadWidgetSession
+	errorCode       string
+	errorText       string
+	sharedErrorCode string
+	sharedErrorText string
 }
 
 type downloadWidgetSession struct {
@@ -92,6 +94,7 @@ func (s *downloadStatus) showError(code, fallback string) {
 	if s == nil {
 		return
 	}
+	s.sharedErrorCode, s.sharedErrorText = code, fallback
 	if s.widget != nil && s.b.errorWidgetsActive(s.chatID) {
 		if _, ok := allowedErrorWidgetCodes[code]; ok {
 			s.errorCode = code
