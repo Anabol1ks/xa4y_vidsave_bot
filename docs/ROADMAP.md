@@ -15,11 +15,11 @@ Existing widgets and text fallback remain intact.
 | Stage | Scope | Status |
 | --- | --- | --- |
 | 6 | TikTok multi-extractor fallback | Production |
-| 7 | Authenticated downloads for authorized, permitted media; separate session/cache, owner pilot | Research deferred; not a prerequisite |
+| 7 | Authenticated downloads for authorized, permitted media; separate owner pilot, no public cache | Experimental stacked branch; session provisioning and live validation pending |
 | 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | Production; owner confirmed queue and three-worker Telegram smoke |
 | 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Production; owner confirmed /ops |
-| 10 | Smart compression: select size-fitting formats first; bounded FFmpeg, one transcode at a time; primary source up to 200 MiB, target up to 46 MiB | Implementation; CI and rollout pending |
-| 11 | Public Instagram posts, photos, videos and ordered mixed carousels; real extractor tests before implementation | Planned |
+| 10 | Smart compression: select size-fitting formats first; bounded FFmpeg, one transcode at a time; primary source up to 200 MiB, target up to 46 MiB | Production; real large-video Telegram smoke pending |
+| 11 | Public Instagram posts, photos, videos and ordered mixed carousels | Experimental implementation; public extraction blocked by HTTP 401 on VPS; flag off |
 | 12 | Batch links per message using common bounded queue | Planned |
 | 13 | Owner-only Telegram Mini App: authenticated operational dashboard | Future |
 
@@ -46,3 +46,7 @@ Stage 8 implementation contract: [STAGE8_SMART_QUEUE.md](STAGE8_SMART_QUEUE.md).
 Stage 9 implementation contract: [STAGE9_OBSERVABILITY.md](STAGE9_OBSERVABILITY.md).
 
 Stage 10 implementation contract: [STAGE10_SMART_COMPRESSION.md](STAGE10_SMART_COMPRESSION.md).
+
+Stage 11 contract and source-access blocker: [STAGE11_INSTAGRAM_POSTS.md](STAGE11_INSTAGRAM_POSTS.md).
+
+Stage 7 owner-only pilot contract: [STAGE7_AUTH_PILOT.md](STAGE7_AUTH_PILOT.md).

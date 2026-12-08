@@ -82,3 +82,21 @@ func TestExistingPlatformsParse(t *testing.T) {
 		}
 	}
 }
+
+func TestInstagramPostRouting(t *testing.T) {
+	for _, tc := range []struct {
+		url  string
+		post bool
+	}{
+		{"https://www.instagram.com/p/AbC_123/?img_index=2", true},
+		{"https://instagram.com/p/AbC_123/", true},
+		{"https://www.instagram.com/reel/AbC_123/", false},
+		{"https://www.instagram.com/reels/AbC_123/", false},
+		{"https://foo.instagram.com/p/AbC_123/", false},
+	} {
+		p, e := Parse(tc.url, nil)
+		if e != nil || p.IsInstagramPost != tc.post {
+			t.Fatal(tc, p, e)
+		}
+	}
+}

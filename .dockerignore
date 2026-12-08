@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+**/*.cookies
+**/cookies.txt
+**/*.cookies.txt
+**/auth-sessions/

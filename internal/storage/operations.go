@@ -13,13 +13,14 @@ type LatencyRow struct {
 	P95MS    int64  `json:"p95_ms"`
 }
 type OperationalHistory struct {
-	WindowHours        int          `json:"window_hours"`
-	Latency            []LatencyRow `json:"successful_latency"`
-	Errors             []ErrorStat  `json:"errors"`
-	VideoCacheRows     int64        `json:"video_cache_rows"`
-	PhotoCacheRows     int64        `json:"photo_cache_rows"`
-	CachePhysicalBytes int64        `json:"cache_physical_bytes"`
-	SuccessfulUsers    int64        `json:"users_with_success_since_tracking"`
+	WindowHours            int          `json:"window_hours"`
+	Latency                []LatencyRow `json:"successful_latency"`
+	Errors                 []ErrorStat  `json:"errors"`
+	VideoCacheRows         int64        `json:"video_cache_rows"`
+	PhotoCacheRows         int64        `json:"photo_cache_rows"`
+	InstagramPostCacheRows int64        `json:"instagram_post_cache_rows"`
+	CachePhysicalBytes     int64        `json:"cache_physical_bytes"`
+	SuccessfulUsers        int64        `json:"users_with_success_since_tracking"`
 }
 
 func (s *Storage) OperationalHistory(ctx context.Context) (OperationalHistory, error) {
@@ -30,7 +31,7 @@ func (s *Storage) OperationalHistory(ctx context.Context) (OperationalHistory, e
 	// sends are separated from fresh and coalesced requests.
 	if e := d.Raw(`
  SELECT platform, CASE WHEN cache_kind='shared' THEN 'shared'
- WHEN cache_kind IN ('source','photo','sha256') THEN 'cache' ELSE 'fresh' END AS delivery,
+ WHEN cache_kind IN ('source','photo','sha256','instagram_post') THEN 'cache' ELSE 'fresh' END AS delivery,
  count(*) AS samples,
  percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,
  percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95_ms
@@ -45,20 +46,23 @@ func (s *Storage) OperationalHistory(ctx context.Context) (OperationalHistory, e
 	// Scan scalar aggregates into a separate SQL result; the API DTO also
 	// contains slices that GORM would otherwise interpret as associations.
 	var counts struct {
-		VideoCacheRows     int64
-		PhotoCacheRows     int64
-		CachePhysicalBytes int64
-		SuccessfulUsers    int64
+		VideoCacheRows         int64
+		PhotoCacheRows         int64
+		InstagramPostCacheRows int64
+		CachePhysicalBytes     int64
+		SuccessfulUsers        int64
 	}
 	if e := d.Raw(`SELECT
  (SELECT count(*) FROM media_cache WHERE deleted_at IS NULL) AS video_cache_rows,
  (SELECT count(*) FROM photo_album_caches) AS photo_cache_rows,
- pg_total_relation_size('media_cache'::regclass)+pg_total_relation_size('photo_album_caches'::regclass) AS cache_physical_bytes,
+ (SELECT count(*) FROM instagram_post_caches) AS instagram_post_cache_rows,
+ pg_total_relation_size('media_cache'::regclass)+pg_total_relation_size('photo_album_caches'::regclass)+pg_total_relation_size('instagram_post_caches'::regclass) AS cache_physical_bytes,
  (SELECT count(DISTINCT telegram_user_id) FROM media_requests WHERE status='success') AS successful_users`).Scan(&counts).Error; e != nil {
 		return h, e
 	}
 	h.VideoCacheRows = counts.VideoCacheRows
 	h.PhotoCacheRows = counts.PhotoCacheRows
+	h.InstagramPostCacheRows = counts.InstagramPostCacheRows
 	h.CachePhysicalBytes = counts.CachePhysicalBytes
 	h.SuccessfulUsers = counts.SuccessfulUsers
 	return h, nil
