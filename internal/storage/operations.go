@@ -42,13 +42,25 @@ func (s *Storage) OperationalHistory(ctx context.Context) (OperationalHistory, e
  WHERE created_at>=? AND status<>'success' GROUP BY status ORDER BY count DESC,status`, cutoff).Scan(&h.Errors).Error; e != nil {
 		return h, e
 	}
+	// Scan scalar aggregates into a separate SQL result; the API DTO also
+	// contains slices that GORM would otherwise interpret as associations.
+	var counts struct {
+		VideoCacheRows     int64
+		PhotoCacheRows     int64
+		CachePhysicalBytes int64
+		SuccessfulUsers    int64
+	}
 	if e := d.Raw(`SELECT
  (SELECT count(*) FROM media_cache WHERE deleted_at IS NULL) AS video_cache_rows,
  (SELECT count(*) FROM photo_album_caches) AS photo_cache_rows,
  pg_total_relation_size('media_cache'::regclass)+pg_total_relation_size('photo_album_caches'::regclass) AS cache_physical_bytes,
- (SELECT count(DISTINCT telegram_user_id) FROM media_requests WHERE status='success') AS successful_users`).Scan(&h).Error; e != nil {
+ (SELECT count(DISTINCT telegram_user_id) FROM media_requests WHERE status='success') AS successful_users`).Scan(&counts).Error; e != nil {
 		return h, e
 	}
+	h.VideoCacheRows = counts.VideoCacheRows
+	h.PhotoCacheRows = counts.PhotoCacheRows
+	h.CachePhysicalBytes = counts.CachePhysicalBytes
+	h.SuccessfulUsers = counts.SuccessfulUsers
 	return h, nil
 }
 func (s *Storage) Ready(ctx context.Context) error {
