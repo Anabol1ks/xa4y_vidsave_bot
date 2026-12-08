@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"xa4yy_vidsave/internal/download"
+	"xa4yy_vidsave/internal/link"
 	"xa4yy_vidsave/internal/operations"
 	"xa4yy_vidsave/internal/storage"
 )
@@ -43,18 +44,15 @@ func revision() string {
 }
 // Provisioning status is independent of rollout flags. A valid file is not
 // evidence that the remote account is still authenticated.
-func sessionProvisioningStatus(path string) (bool, string) {
-	if download.SessionFileReady(path) {
-		return true, "unchecked"
-	}
-	return false, "missing_or_invalid"
+func sessionProvisioningStatus(path string, platform link.Type, now time.Time) (bool, string) {
+	return download.SessionFileReady(path), string(download.InspectSession(path, platform, now))
 }
 
 func (b *Bot) Operations(ctx context.Context) (OperationalSnapshot, error) {
 	a := OperationalSnapshot{SchemaVersion: 1, InstagramPostsEnabled: b.instagramPostsActive(), CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot(), Resources: operations.ResourcesSnapshot()}
 	a.AuthPilotEnabled = b.cfg.AuthPilotEnabled && b.cfg.SmartQueueEnabled
-	a.InstagramSessionPresent, a.InstagramSessionStatus = sessionProvisioningStatus(instagramSessionPath)
-	a.TikTokSessionPresent, a.TikTokSessionStatus = sessionProvisioningStatus(tiktokSessionPath)
+	a.InstagramSessionPresent, a.InstagramSessionStatus = sessionProvisioningStatus(instagramSessionPath, link.TypeInstagram, a.GeneratedAt)
+	a.TikTokSessionPresent, a.TikTokSessionStatus = sessionProvisioningStatus(tiktokSessionPath, link.TypeTikTok, a.GeneratedAt)
 	if b.cfg.SmartQueueEnabled {
 		q := b.smart()
 		q.mu.Lock()
