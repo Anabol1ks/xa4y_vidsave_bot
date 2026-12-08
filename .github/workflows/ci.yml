@@ -27,8 +27,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Ensure real FFmpeg is installed
+        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: go test -count=1 ./...
         env:
+          VIDSAVE_REQUIRE_FFMPEG: "1"
           VIDSAVE_TEST_DATABASE_URL: postgres://xa4ytest:test-only@127.0.0.1:55433/vidsave_test?sslmode=disable
       - run: go vet ./...
 

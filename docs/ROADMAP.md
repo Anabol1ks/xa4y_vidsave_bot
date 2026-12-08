@@ -16,9 +16,9 @@ Existing widgets and text fallback remain intact.
 | --- | --- | --- |
 | 6 | TikTok multi-extractor fallback | Production |
 | 7 | Authenticated downloads for authorized, permitted media; separate session/cache, owner pilot | Research deferred; not a prerequisite |
-| 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | Production; manual Telegram smoke pending |
-| 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Implemented in feature branch; CI and rollout pending |
-| 10 | Smart compression: select lower quality first; bounded FFmpeg, one transcode at a time; original up to 200 MiB subject to resource tests, target 45–47 MiB | Planned |
+| 8 | Concurrency, smart FIFO queue, coalescing, normalization, Shorts filter | Production; owner confirmed queue and three-worker Telegram smoke |
+| 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Production; owner confirmed /ops |
+| 10 | Smart compression: select size-fitting formats first; bounded FFmpeg, one transcode at a time; primary source up to 200 MiB, target up to 46 MiB | Implementation; CI and rollout pending |
 | 11 | Public Instagram posts, photos, videos and ordered mixed carousels; real extractor tests before implementation | Planned |
 | 12 | Batch links per message using common bounded queue | Planned |
 | 13 | Owner-only Telegram Mini App: authenticated operational dashboard | Future |
@@ -44,3 +44,5 @@ infrastructure project; assess network accessibility and platform rules then.
 Stage 8 implementation contract: [STAGE8_SMART_QUEUE.md](STAGE8_SMART_QUEUE.md).
 
 Stage 9 implementation contract: [STAGE9_OBSERVABILITY.md](STAGE9_OBSERVABILITY.md).
+
+Stage 10 implementation contract: [STAGE10_SMART_COMPRESSION.md](STAGE10_SMART_COMPRESSION.md).

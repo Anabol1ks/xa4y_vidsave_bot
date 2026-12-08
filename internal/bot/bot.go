@@ -27,6 +27,8 @@ type Bot struct {
 	downloadWaitSlots chan struct{}
 	downloadGate      *downloadGate
 	smartOnce         sync.Once
+	compressionOnce   sync.Once
+	compressionSlot   chan struct{}
 	smartQueue        *smartQueue
 	ops               operations.Counters
 	startedAt         time.Time
