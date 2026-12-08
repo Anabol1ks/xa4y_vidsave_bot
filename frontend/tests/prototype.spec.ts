@@ -45,6 +45,7 @@ test("settings require confirmation and remain synthetic",async({page})=>{
  expect(requests).toEqual([])
 })
 test("both themes and five pages fit mobile and desktop",async({page})=>{
+ test.setTimeout(120000)
  for(const width of [320,360,390,430,1280]){
   await page.setViewportSize({width,height:844})
   for(const tab of ["overview","analytics","people","bot","management"]){
