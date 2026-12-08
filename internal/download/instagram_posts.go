@@ -76,32 +76,12 @@ func DownloadInstagramPost(ctx context.Context, raw, proxy string) (result *Inst
 		args = append(args, "--proxy", proxy)
 	}
 	args = append(args, "https://www.instagram.com/p/"+p.VideoID+"/")
-	if session, ok := approvedSessionFrom(ctx, link.TypeInstagram); ok {
-		jar, clean, e := copyApprovedSession(session, link.TypeInstagram)
-		if e != nil {
-			return nil, e
-		}
-		defer clean()
-		args = append(args[:len(args)-1], append([]string{"--cookies", jar}, args[len(args)-1])...)
-	}
 	cmd := exec.CommandContext(ctx, "gallery-dl", args...)
 	var stdout, stderr progressWriter
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	e = runBounded(ctx, cmd, dir, 50*MiB, maxInstagramBytes)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if errors.Is(e, ErrVideoTooLarge) {
-		return nil, e
-	}
 	diagnostics := strings.ToLower(stderr.diagnostic() + " " + stdout.diagnostic())
-	if strings.Contains(diagnostics, "certain audiences") || strings.Contains(diagnostics, "age-restricted") || strings.Contains(diagnostics, "region locked") || strings.Contains(diagnostics, "blocked from accessing") {
-		return nil, ErrYtDlpRestricted
-	}
-	if explicitLoginRequired(stderr.diagnostic()) {
-		return nil, errors.Join(ErrYtDlpAuth, ErrLoginRequired)
-	}
 	switch {
 	case strings.Contains(diagnostics, "401 unauthorized"), strings.Contains(diagnostics, "redirect to login"), strings.Contains(diagnostics, "login required"), strings.Contains(diagnostics, "authentication required"):
 		return nil, ErrYtDlpAuth
