@@ -2,7 +2,10 @@ package bot
 
 import (
 	"context"
+"net/http"
+"time"
 	"strings"
+	"sync"
 	"xa4yy_vidsave/internal/config"
 	"xa4yy_vidsave/internal/link"
 	"xa4yy_vidsave/internal/storage"
@@ -22,12 +25,14 @@ type Bot struct {
 	downloadSlots chan struct{}
 	downloadWaitSlots chan struct{}
 	downloadGate *downloadGate
+	smartOnce sync.Once
+	smartQueue *smartQueue
 	downloadWidgetAPI *downloadWidgetAPI
 }
 
 // New создаёт экземпляр бота.
 func New(cfg *config.Config, log *zap.Logger, store *storage.Storage) (*Bot, error) {
-	api, err := tgbotapi.NewBotAPI(cfg.BotToken)
+	api, err := tgbotapi.NewBotAPIWithClient(cfg.BotToken, tgbotapi.APIEndpoint, &http.Client{Timeout: 90*time.Second})
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +182,21 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 	}
 	// TikTok short links may point to /photo/ instead of /video/.
 	// Resolve only trusted TikTok HTTPS redirects when photos are enabled.
-	if b.photoActive(userID) && link.IsTikTokShort(parsed) {
+	if b.cfg.SmartQueueEnabled && parsed.LinkType==link.TypeTikTok {
+        if link.IsTikTokShort(parsed) {
+            q:=b.smart()
+            // Bound pre-queue network resolution too. When busy, reject rather
+            // than letting arbitrary update goroutines issue HEAD requests.
+            var ok bool
+            parsed,ok=b.normalizeShare(ctx,q,parsed)
+            if !ok {
+                if b.downloadGate.shouldNotify(chatID) {
+                    b.errorWidgetOrText(chatID,replyToMessageID,"tiktok","busy","⏳ Сейчас много ссылок. Попробуй чуть позже.",isPrivate)
+                }
+                return
+            }
+        } else {parsed=link.NormalizeTikTok(ctx,parsed,nil)}
+    } else if b.photoActive(userID) && link.IsTikTokShort(parsed) {
 		parsed = link.ResolveTikTokShort(ctx, parsed, nil)
 	}
 	chatKind := "private"

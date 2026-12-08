@@ -28,13 +28,33 @@ func IsTikTokShort(p Parsed) bool {
 // unavailable it returns the unchanged parsed share URL and the legacy
 // video flow can proceed. No credentials, arbitrary URL fetches or cookies.
 func ResolveTikTokShort(ctx context.Context, p Parsed, transport http.RoundTripper) Parsed {
-	if !IsTikTokShort(p) || p.Scheme != "https" {
+	resolved := NormalizeTikTok(ctx, p, transport)
+	if resolved.IsPhoto {
+		return resolved
+	}
+	return p
+}
+
+// NormalizeTikTok resolves video and photo share links to a single numeric
+// source ID. If an anonymous HEAD cannot resolve a link, keep legacy behavior.
+func NormalizeTikTok(ctx context.Context, p Parsed, transport http.RoundTripper) Parsed {
+	if p.LinkType != TypeTikTok {
+		return p
+	}
+	initial, err := url.Parse(p.Raw)
+	if err != nil || !safeTikTokVideoURL(initial) {
+		return p
+	}
+	if !IsTikTokShort(p) {
+		return canonicalTikTok(initial, p)
+	}
+	if p.Scheme != "https" {
 		return p
 	}
 	client := &http.Client{
 		Timeout: 8 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 4 || req.URL.Scheme != "https" || !isTikTokDomain(strings.ToLower(req.URL.Hostname())) || req.URL.Port() != "" || req.URL.User != nil {
+			if len(via) >= 4 || !safeTikTokVideoURL(req.URL) {
 				return errUnsafeTikTokRedirect
 			}
 			return nil
@@ -56,17 +76,20 @@ func ResolveTikTokShort(ctx context.Context, p Parsed, transport http.RoundTripp
 		return p
 	}
 	final := *resp.Request.URL
-	if final.Scheme != "https" || final.Port() != "" || !isTikTokDomain(strings.ToLower(final.Hostname())) {
+	if !safeTikTokVideoURL(&final) {
 		return p
 	}
-	final.RawQuery = ""
-	final.Fragment = ""
-	parsed, err := Parse((&url.URL{
-		Scheme: final.Scheme, Host: final.Host,
-		Path: final.Path,
-	}).String(), nil)
-	if err == nil && parsed.LinkType == TypeTikTok && parsed.IsPhoto {
+	return canonicalTikTok(&final, p)
+}
+
+func canonicalTikTok(u *url.URL, original Parsed) Parsed {
+	if !safeTikTokVideoURL(u) {
+		return original
+	}
+	canonical := (&url.URL{Scheme: "https", Host: "www.tiktok.com", Path: strings.TrimSuffix(u.Path, "/")}).String()
+	parsed, err := Parse(canonical, nil)
+	if err == nil && parsed.LinkType == TypeTikTok && !IsTikTokShort(parsed) {
 		return parsed
 	}
-	return p
+	return original
 }

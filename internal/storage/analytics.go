@@ -95,6 +95,7 @@ type AnalyticsSnapshot struct {
 	Failed         int64          `json:"failed_requests"`
 	SourceCache    int64          `json:"successful_source_cache_hits"`
 	HashCache      int64          `json:"successful_hash_dedup_hits"`
+	SharedCache    int64          `json:"successful_shared_deliveries"`
 	Requests24h    int64          `json:"requests_24h"`
 	Success24h     int64          `json:"success_24h"`
 	Requests7d     int64          `json:"requests_7d"`
@@ -136,6 +137,7 @@ FROM bot_users`, now.Add(-24*time.Hour), now.Add(-24*time.Hour), now.Add(-7*24*t
 		Failed      int64
 		SourceCache int64
 		HashCache   int64
+		SharedCache int64
 		Requests24h int64
 		Success24h  int64
 		Requests7d  int64
@@ -150,6 +152,7 @@ SELECT count(*) AS requests,
   count(*) FILTER (WHERE status<>'success') AS failed,
   count(*) FILTER (WHERE status='success' AND cache_kind='source') AS source_cache,
   count(*) FILTER (WHERE status='success' AND cache_kind='sha256') AS hash_cache,
+ count(*) FILTER (WHERE status='success' AND cache_kind='shared') AS shared_cache,
   count(*) FILTER (WHERE created_at>=?) AS requests24h,
   count(*) FILTER (WHERE created_at>=? AND status='success') AS success24h,
   count(*) FILTER (WHERE created_at>=?) AS requests7d,
@@ -164,6 +167,7 @@ FROM media_requests`,
 		return a, fmt.Errorf("count requests: %w", err)
 	}
 	a.Requests, a.Success, a.Failed, a.SourceCache, a.HashCache = r.Requests, r.Success, r.Failed, r.SourceCache, r.HashCache
+	a.SharedCache = r.SharedCache
 	a.Requests24h, a.Success24h, a.Requests7d, a.Success7d = r.Requests24h, r.Success24h, r.Requests7d, r.Success7d
 	a.Requests30d, a.Success30d = r.Requests30d, r.Success30d
 

@@ -64,7 +64,7 @@ func (b *Bot) handleCommand(chatID int64, msg *tgbotapi.Message) {
 	case "help":
 		b.sender.Text(chatID,
 			"📌 что умею:\n\n"+
-				"• TikTok — ссылка на видео\n"+
+				"• TikTok — видео и фотографии\n"+
 				"• Instagram — ссылка на reel\n"+
 				"• YouTube — ссылка на Shorts\n"+
 				"• в группах — отвечаю видео на первую ссылку в сообщении\n\n"+
@@ -96,6 +96,10 @@ func (b *Bot) handleParseError(chatID int64, text string, err error) {
 	case link.ErrNotAllowedHost:
 		b.errorWidgetOrText(chatID, 0, "generic", "unsupported_url", "такой домен не поддерживаю 😕\n\nпока умею TikTok, Instagram и YouTube Shorts"+errorContact, true)
 	case link.ErrUnknownFormat:
+		if link.IsNonShortYouTubeURL(text) {
+			b.errorWidgetOrText(chatID, 0, "youtube", "unsupported_url", "Поддерживаю только YouTube Shorts. Пришли ссылку youtube.com/shorts/…", true)
+			return
+		}
 		b.errorWidgetOrText(chatID, 0, "generic", "invalid_url", "не могу разобрать ссылку 🤔\nкинь прямую ссылку на видео"+errorContact, true)
 	default:
 		b.sender.Text(chatID, "что-то пошло не так: "+err.Error()+errorContact)
@@ -131,8 +135,8 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	}()
 	sourceKey := storage.SourceKeyFromParsed(string(parsed.LinkType), parsed.VideoID)
 	staged:=b.downloadWidgetActive(userID)
-	if staged {
-		release, err := b.downloadGate.begin(userID, chatID, sourceKey, chatKind == "group")
+	if staged || b.cfg.SmartQueueEnabled {
+		release, err := b.admitMedia(userID, chatID, sourceKey, chatKind == "group", staged)
 		if err != nil {
 			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
@@ -142,6 +146,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		}
 		defer release()
 	}
+	var shared sharedResult
 	// 1. Проверяем кэш по source_key
 	cached, err := b.store.Lookup(sourceKey)
 	if err == nil {
@@ -170,7 +175,35 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		b.log.Error("cache lookup error", zap.Error(err))
 	}
 
-	if staged {
+	var job *smartJob
+	if b.cfg.SmartQueueEnabled {
+		var leader bool
+		job, leader, err = b.smart().join(sourceKey)
+		if err != nil {
+			status = "busy"
+			if b.downloadGate.shouldNotify(chatID) {
+				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Очередь заполнена. Попробуй чуть позже.", chatKind=="private")
+			}
+			return
+		}
+		if !leader {
+			status, cacheKind = b.deliverSharedVideo(ctx, job, chatKind, chatID, replyToMessageID, parsed, sourceKey)
+			return
+		}
+		defer func() {
+			shared.status = status
+			b.smart().finish(job, shared)
+			b.log.Info("smart queue video finished", zap.String("status", status))
+		}()
+		// Close the race between cache lookup and a previous job publishing its result.
+		if cached, err := b.store.Lookup(sourceKey); err == nil {
+			shared.videoID = cached.TgFileID
+			cacheKind = "source"
+			status = b.sendSharedVideo(chatID, replyToMessageID, sourceKey, shared.videoID)
+			if status != "success" { b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "send_error", "не удалось отправить видео 😢", chatKind=="private") }
+			return
+		}
+	} else if staged {
 		releaseQueue,err:=b.reserveDownload()
 		if err!=nil {
 			status="busy"
@@ -184,14 +217,28 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	// 2. Кэш-мисс — скачиваем. Status message is optional and never
 	// blocks a download when Telegram widgets are unsupported.
 	progress := b.beginDownloadStatus(ctx, chatKind, chatID, replyToMessageID, parsed.LinkType)
-	defer func() { progress.finish(status == "success") }()
+	defer func() {
+		shared.code, shared.text = progress.sharedErrorCode, progress.sharedErrorText
+		progress.finish(status == "success")
+	}()
+	if job != nil {
+		if err := b.waitSmartSlot(ctx, job); err != nil {
+			status = "busy"
+			progress.showError("busy", "⏳ Время ожидания в очереди истекло. Попробуй позже.")
+			return
+		}
+	}
 	progress.stage("downloading")
 	var callback func(download.ProgressEvent)
 	if progress.widget != nil {
 		callback = progress.progress
 	}
 	var result *download.VideoResult
-	if staged {
+	if job != nil {
+		jobCtx, cancel := context.WithTimeout(ctx, b.mediaTimeout())
+		result, err = b.extractVideo(jobCtx, parsed, callback)
+		cancel()
+	} else if staged {
 		result, err = b.downloadVideoWithProgress(ctx, parsed, callback)
 	} else {
 		result, err = b.downloadVideoWithLimit(ctx, parsed)
@@ -290,6 +337,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		if err := b.sender.Send(video); err == nil {
 			status = "success"
 			cacheKind = "sha256"
+			shared.videoID = dedup.TgFileID
 			// Сохраняем новый source_key с тем же file_id
 			_ = b.store.Upsert(&storage.MediaCache{
 				SourceKey:      sourceKey,
@@ -328,6 +376,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	}
 
 	status = "success"
+	shared.videoID = resp.Video.FileID
 	// 7. Извлекаем file_id из ответа Telegram и сохраняем в кэш
 	entry := &storage.MediaCache{
 		SourceKey:      sourceKey,

@@ -46,7 +46,6 @@ var (
 	reInstagram = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
 	// YouTube Shorts video IDs consist of 11 URL-safe characters.
 	reYouTubeShorts   = regexp.MustCompile(`^/shorts/([A-Za-z0-9_-]{11})/?$`)
-	reYouTubeShortURL = regexp.MustCompile(`^/([A-Za-z0-9_-]{11})/?$`)
 )
 
 // tikTokShortDomains — поддомены, на которых код видео идёт прямо в корне пути.
@@ -82,7 +81,7 @@ func Parse(raw string, allowedHosts map[string]struct{}) (Parsed, error) {
 		return Parsed{}, ErrNotURL
 	}
 
-	if u.Scheme != "http" && u.Scheme != "https" {
+	if (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Port() != "" {
 		return Parsed{}, ErrNotURL
 	}
 
@@ -157,12 +156,9 @@ func parseInstagram(p Parsed) (Parsed, error) {
 
 // parseYouTube accepts individual Shorts and short share links, but not playlists.
 func parseYouTube(p Parsed) (Parsed, error) {
-	var match []string
-	if isYouTubeShortDomain(p.Hostname) {
-		match = reYouTubeShortURL.FindStringSubmatch(p.Path)
-	} else {
-		match = reYouTubeShorts.FindStringSubmatch(p.Path)
-	}
+	// youtu.be is an ambiguous share URL, not proof of a Short.
+	if isYouTubeShortDomain(p.Hostname) { return Parsed{}, ErrUnknownFormat }
+	match := reYouTubeShorts.FindStringSubmatch(p.Path)
 	if len(match) != 2 {
 		return Parsed{}, ErrUnknownFormat
 	}
@@ -184,4 +180,12 @@ func isAllowed(p Parsed, allowed map[string]struct{}) bool {
 		}
 	}
 	return false
+}
+
+// IsNonShortYouTubeURL recognizes a YouTube URL rejected by the Shorts-only policy.
+func IsNonShortYouTubeURL(raw string) bool {
+ u,err:=url.Parse(strings.TrimSpace(raw))
+ if err!=nil||u.Host=="" {return false}
+ h:=strings.ToLower(u.Hostname())
+ return (isYouTubeDomain(h)||isYouTubeShortDomain(h)) && (isYouTubeShortDomain(h)||!reYouTubeShorts.MatchString(u.Path))
 }

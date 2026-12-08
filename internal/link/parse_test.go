@@ -14,8 +14,6 @@ func TestYouTubeShortsParse(t *testing.T) {
 		{"shorts www", "https://www.youtube.com/shorts/" + id},
 		{"shorts trailing slash", "https://youtube.com/shorts/" + id + "/"},
 		{"mobile domain and tracking", "https://m.youtube.com/shorts/" + id + "?feature=share&si=abc"},
-		{"short share link", "https://youtu.be/" + id + "?si=abc"},
-		{"short link www", "https://www.youtu.be/" + id},
 		{"case insensitive host", "https://WWW.YOUTUBE.COM/shorts/" + id},
 	}
 	for _, tc := range tests {
@@ -47,6 +45,8 @@ func TestYouTubeRejectsNonShorts(t *testing.T) {
 		{"https://youtube.com/shorts/shortid", ErrUnknownFormat},
 		{"https://youtube.com/shorts/jNQXAC9IVRw/extra", ErrUnknownFormat},
 		{"https://youtu.be/notid", ErrUnknownFormat},
+		{"https://youtu.be/jNQXAC9IVRw?si=abc", ErrUnknownFormat},
+		{"https://www.youtu.be/jNQXAC9IVRw", ErrUnknownFormat},
 		{"https://youtube.com.evil.test/shorts/jNQXAC9IVRw", ErrNotAllowedHost},
 		{"https://fakeyoutu.be/shorts/jNQXAC9IVRw", ErrNotAllowedHost},
 		{"https://youtube.test/shorts/jNQXAC9IVRw", ErrNotAllowedHost},

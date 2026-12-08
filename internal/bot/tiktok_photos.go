@@ -55,7 +55,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 		return
 	}
 	sourceKey := "tiktok-photo:" + parsed.VideoID
-	release, err := b.downloadGate.begin(userID, chatID, sourceKey, chatKind == "group")
+	release, err := b.admitMedia(userID, chatID, sourceKey, chatKind == "group", true)
 	if err != nil {
 		status = "busy"
 		if b.downloadGate.shouldNotify(chatID) {
@@ -81,29 +81,72 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 		b.log.Warn("photo cache lookup failed", zap.Error(err))
 	}
 
-	releaseQueue, err := b.reserveDownload()
-	if err != nil {
-		status = "busy"
-		if b.downloadGate.shouldNotify(chatID) {
-			b.errorWidgetOrText(chatID, replyID, "tiktok", "busy", "⏳ Очередь загрузок занята. Попробуй позже.", chatKind == "private")
+	var job *smartJob
+	var shared sharedResult
+	if b.cfg.SmartQueueEnabled {
+		var leader bool
+		job, leader, err = b.smart().join(sourceKey)
+		if err != nil {
+			status = "busy"
+			if b.downloadGate.shouldNotify(chatID) {
+				b.errorWidgetOrText(chatID, replyID, "tiktok", "busy", "⏳ Очередь заполнена. Попробуй позже.", chatKind == "private")
+			}
+			return
 		}
-		return
+		if !leader {
+			status, cacheKind = b.deliverSharedPhotos(ctx, job, chatKind, chatID, replyID)
+			return
+		}
+		defer func() {
+			shared.status = status
+			b.smart().finish(job, shared)
+			b.log.Info("smart queue photo job finished", zap.String("status", status))
+		}()
+		if ids, err := b.store.LookupPhotoAlbum(sourceKey); err == nil {
+			shared.photoIDs = ids
+			cacheKind = "photo"
+			status = "success"
+			if _, err := b.sendPhotoAlbum(chatID, replyID, nil, ids); err != nil {
+				status = "send_error"
+				b.errorWidgetOrText(chatID, replyID, "tiktok", "send_error", "Не удалось отправить фотографии 😕", chatKind == "private")
+			}
+			return
+		}
+	} else {
+		releaseQueue, err := b.reserveDownload()
+		if err != nil {
+			status = "busy"
+			if b.downloadGate.shouldNotify(chatID) {
+				b.errorWidgetOrText(chatID, replyID, "tiktok", "busy", "⏳ Очередь загрузок занята. Попробуй позже.", chatKind == "private")
+			}
+			return
+		}
+		defer releaseQueue()
 	}
-	defer releaseQueue()
 
 	// In groups this is ALWAYS the old "⏳ сек, качаю" status, later deleted.
 	// Private chats may display the existing widget with indeterminate progress.
 	progress := b.beginPhotoStatus(ctx, chatKind, chatID, replyID)
-	defer func() { progress.finish(status == "success") }()
-	progress.stage("downloading")
+	defer func() {
+		shared.code, shared.text = progress.sharedErrorCode, progress.sharedErrorText
+		progress.finish(status == "success")
+	}()
 	var photos *download.PhotoResult
-	err = b.stagedDownload(ctx, func() error {
-		jobCtx, cancel := context.WithTimeout(ctx, b.cfg.DownloadExecutionTimeout)
+	fetch := func() error {
+		progress.stage("downloading")
+		jobCtx, cancel := context.WithTimeout(ctx, b.mediaTimeout())
 		defer cancel()
 		var fetchErr error
 		photos, fetchErr = download.DownloadTikTokPhotos(jobCtx, parsed.Raw, b.cfg.Proxy)
 		return fetchErr
-	})
+	}
+	if job != nil {
+		if err = b.waitSmartSlot(ctx, job); err == nil {
+			err = fetch()
+		}
+	} else {
+		err = b.stagedDownload(ctx, fetch)
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrDownloadBusy):
@@ -135,6 +178,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 		return
 	}
 	status = "success"
+	shared.photoIDs = fileIDs
 	if err := b.store.SavePhotoAlbum(sourceKey, fileIDs); err != nil {
 		b.log.Warn("TikTok photo album cache update failed", zap.Error(err))
 	}

@@ -34,11 +34,9 @@ func TestFirstSupportedLink(t *testing.T) {
 			wantFound: true,
 		},
 		{
-			name:      "YouTube short share URL in caption",
+			name:      "ambiguous YouTube share URL is ignored",
 			message:   &tgbotapi.Message{Caption: "https://youtu.be/jNQXAC9IVRw?si=abc"},
-			wantType:  "youtube",
-			wantID:    "jNQXAC9IVRw",
-			wantFound: true,
+			wantFound: false,
 		},
 		{
 			name:      "TikTok URL in caption",
