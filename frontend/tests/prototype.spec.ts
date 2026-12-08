@@ -15,7 +15,7 @@ test("people search, detail and empty state",async({page})=>{
  await page.goto("/#people")
  await page.getByLabel("Поиск пользователя").fill("1042")
  await page.getByRole("button",{name:/Пользователь #1042/}).click()
- await expect(page.getByRole("dialog",{name:"Карточка пользователя"})).toBeVisible()
+ await expect(page.getByRole("dialog",{name:"Пользователь #1042"})).toBeVisible()
  await page.getByRole("button",{name:"Закрыть",exact:true}).click()
  await page.getByLabel("Поиск пользователя").fill("999999")
  await expect(page.getByText("Ничего не найдено")).toBeVisible()
