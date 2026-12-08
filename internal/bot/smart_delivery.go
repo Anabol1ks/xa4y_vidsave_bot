@@ -16,6 +16,7 @@ func (b *Bot) sendSharedVideo(chatID int64, replyID int, sourceKey, id string) s
 	video.ReplyMarkup = shareKeyboard(sourceKey)
 	setReply(&video.BaseChat, replyID)
 	if err := b.sender.Send(video); err != nil {
+		b.recordCacheSendFailure(err, true)
 		b.log.Warn("shared video send failed", zap.Error(err))
 		return "send_error"
 	}
@@ -74,6 +75,7 @@ func (b *Bot) deliverSharedPhotos(ctx context.Context, j *smartJob, chatKind str
 	}
 	progress.stage("sending")
 	if _, err := b.sendPhotoAlbum(chatID, replyID, nil, r.photoIDs); err != nil {
+		b.recordCacheSendFailure(err, false)
 		status = "send_error"
 		progress.showError("send_error", "Не удалось отправить фотографии 😕")
 		return

@@ -12,6 +12,7 @@ import (
 	"time"
 	"xa4yy_vidsave/internal/download"
 	"xa4yy_vidsave/internal/link"
+	"xa4yy_vidsave/internal/operations"
 	"xa4yy_vidsave/internal/storage"
 
 	"go.uber.org/zap"
@@ -57,6 +58,15 @@ func (b *Bot) handleCommand(chatID int64, msg *tgbotapi.Message) {
 			b.log.Warn("sendWidget failed; falling back to text stats", zap.Error(err))
 			b.sendTextStats(chatID)
 		}
+	case "ops":
+		if !msg.Chat.IsPrivate() {
+			return
+		}
+		if !statsAuthorized(msg, b.cfg.AdminTelegramIDs) {
+			b.sender.Text(chatID, "Статистика доступна только владельцу")
+			return
+		}
+		b.sendOperations(chatID)
 	case "id":
 		if msg.Chat.IsPrivate() && msg.From != nil {
 			b.sender.Text(chatID, fmt.Sprintf("🪪 Твой Telegram ID: %d", msg.From.ID))
@@ -134,13 +144,13 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		}
 	}()
 	sourceKey := storage.SourceKeyFromParsed(string(parsed.LinkType), parsed.VideoID)
-	staged:=b.downloadWidgetActive(userID)
+	staged := b.downloadWidgetActive(userID)
 	if staged || b.cfg.SmartQueueEnabled {
 		release, err := b.admitMedia(userID, chatID, sourceKey, chatKind == "group", staged)
 		if err != nil {
 			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
-				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Слишком много запросов. Дождись завершения текущего видео или отправь ссылку позже.", chatKind=="private")
+				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Слишком много запросов. Дождись завершения текущего видео или отправь ссылку позже.", chatKind == "private")
 			}
 			return
 		}
@@ -163,9 +173,10 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		video.ReplyMarkup = kb
 		setReply(&video.BaseChat, replyToMessageID)
 		if err := b.sender.Send(video); err != nil {
+			b.recordCacheSendFailure(err, true)
 			status = "send_error"
 			b.log.Error("failed to send cached video", zap.Error(err))
-			b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "send_error", "не удалось отправить видео 😢", chatKind=="private")
+			b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "send_error", "не удалось отправить видео 😢", chatKind == "private")
 		} else {
 			status = "success"
 		}
@@ -182,7 +193,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		if err != nil {
 			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
-				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Очередь заполнена. Попробуй чуть позже.", chatKind=="private")
+				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Очередь заполнена. Попробуй чуть позже.", chatKind == "private")
 			}
 			return
 		}
@@ -200,15 +211,17 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 			shared.videoID = cached.TgFileID
 			cacheKind = "source"
 			status = b.sendSharedVideo(chatID, replyToMessageID, sourceKey, shared.videoID)
-			if status != "success" { b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "send_error", "не удалось отправить видео 😢", chatKind=="private") }
+			if status != "success" {
+				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "send_error", "не удалось отправить видео 😢", chatKind == "private")
+			}
 			return
 		}
 	} else if staged {
-		releaseQueue,err:=b.reserveDownload()
-		if err!=nil {
-			status="busy"
+		releaseQueue, err := b.reserveDownload()
+		if err != nil {
+			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
-				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Все слоты заняты. Попробуй отправить другую ссылку позже.", chatKind=="private")
+				b.errorWidgetOrText(chatID, replyToMessageID, string(parsed.LinkType), "busy", "⏳ Все слоты заняты. Попробуй отправить другую ссылку позже.", chatKind == "private")
 			}
 			return
 		}
@@ -250,32 +263,32 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 		case errors.Is(err, ErrDownloadBusy):
 			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
-				progress.showError("busy","⏳ Сейчас все загрузки заняты. Отправь ссылку чуть позже.")
+				progress.showError("busy", "⏳ Сейчас все загрузки заняты. Отправь ссылку чуть позже.")
 			}
 		case errors.Is(err, download.ErrYtDlpPrivate):
 			status = "private_video"
-			progress.showError("private_video", "это видео закрыто настройками приватности 😕\nпопробуй другую публичную ссылку" + errorContact)
+			progress.showError("private_video", "это видео закрыто настройками приватности 😕\nпопробуй другую публичную ссылку"+errorContact)
 		case errors.Is(err, download.ErrYtDlpRestricted):
 			status = "source_restricted"
 			progress.showError("source_restricted", "Просмотр этого ролика ограничен для некоторых пользователей 😕\nВ публичном режиме скачать его не удалось. Пришли другую доступную ссылку.")
 		case errors.Is(err, download.ErrYtDlpRateLimited):
 			status = "source_rate_limited"
-			progress.showError("source_rate_limited", "платформа временно ограничила доступ 😕\nможно отправить другую публичную ссылку позже" + errorContact)
+			progress.showError("source_rate_limited", "платформа временно ограничила доступ 😕\nможно отправить другую публичную ссылку позже"+errorContact)
 		case errors.Is(err, download.ErrYtDlpNetwork), errors.Is(err, context.DeadlineExceeded):
 			status = "network_error"
-			progress.showError("network_error", "не удалось получить видео из-за сети 😕\nпопробуй позже" + errorContact)
+			progress.showError("network_error", "не удалось получить видео из-за сети 😕\nпопробуй позже"+errorContact)
 		case errors.Is(err, download.ErrYtDlpAuth):
 			status = "auth_required"
-			progress.showError("auth_required", "эта ссылка требует вход в аккаунт и в публичном режиме не скачивается 😕\nпопробуй другую публичную ссылку" + errorContact)
+			progress.showError("auth_required", "эта ссылка требует вход в аккаунт и в публичном режиме не скачивается 😕\nпопробуй другую публичную ссылку"+errorContact)
 		case errors.Is(err, download.ErrVideoTooLong):
 			status = "too_long"
 			progress.showError("too_long", "YouTube Shorts должен быть не длиннее 3 минут 😕")
 		case errors.Is(err, download.ErrYtDlpUnsupported):
 			status = "unsupported"
-			progress.showError("unsupported_url", "эта ссылка ведёт не на видео или yt-dlp не умеет её скачивать 😕\nпопробуй другую ссылку" + errorContact)
+			progress.showError("unsupported_url", "эта ссылка ведёт не на видео или yt-dlp не умеет её скачивать 😕\nпопробуй другую ссылку"+errorContact)
 		default:
 			status = "download_error"
-			progress.showError("download_error", "не удалось скачать видео 😕\nпопробуй позже" + errorContact)
+			progress.showError("download_error", "не удалось скачать видео 😕\nпопробуй позже"+errorContact)
 		}
 		return
 	}
@@ -286,7 +299,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	info, err := os.Stat(result.FilePath)
 	if err != nil {
 		b.log.Error("failed to stat downloaded file", zap.Error(err))
-		progress.showError("internal_error", "ошибка чтения файла 😕" + errorContact)
+		progress.showError("internal_error", "ошибка чтения файла 😕"+errorContact)
 		return
 	}
 
@@ -314,7 +327,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	fileData, err := os.ReadFile(result.FilePath)
 	if err != nil {
 		b.log.Error("failed to read downloaded file", zap.Error(err))
-		progress.showError("internal_error", "ошибка чтения файла 😕" + errorContact)
+		progress.showError("internal_error", "ошибка чтения файла 😕"+errorContact)
 		return
 	}
 
@@ -348,6 +361,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 			})
 			return
 		}
+		b.recordCacheSendFailure(err, true)
 		b.log.Warn("dedup send failed, uploading fresh", zap.Error(err))
 	}
 
@@ -365,13 +379,13 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	if sendErr != nil {
 		status = "send_error"
 		b.log.Error("failed to send video to telegram", zap.Error(sendErr))
-		progress.showError("send_error", "не удалось отправить видео 😢" + errorContact)
+		progress.showError("send_error", "не удалось отправить видео 😢"+errorContact)
 		return
 	}
 	if resp == nil || resp.Video == nil {
 		status = "send_error"
 		b.log.Error("telegram returned an empty video response")
-		progress.showError("send_error", "не удалось отправить видео 😢" + errorContact)
+		progress.showError("send_error", "не удалось отправить видео 😢"+errorContact)
 		return
 	}
 
@@ -430,11 +444,12 @@ func (b *Bot) downloadVideoWithLimit(ctx context.Context, parsed link.Parsed) (*
 		defer cancel()
 		return b.extractVideo(jobCtx, parsed, nil)
 	}
-	return download.DownloadVideo(ctx, parsed.Raw, b.cfg.Proxy, parsed.LinkType, b.log)
+	return download.DownloadVideo(operations.WithCounters(ctx, &b.ops), parsed.Raw, b.cfg.Proxy, parsed.LinkType, b.log)
 }
 
 // Both extractors share the same slot, execution deadline and request event.
 func (b *Bot) extractVideo(ctx context.Context, parsed link.Parsed, callback func(download.ProgressEvent)) (*download.VideoResult, error) {
+	ctx = operations.WithCounters(ctx, &b.ops)
 	if b.cfg.TikTokVideoFallbackEnabled && parsed.LinkType == link.TypeTikTok && !parsed.IsPhoto {
 		return download.DownloadTikTokVideoWithFallback(ctx, parsed.Raw, b.cfg.Proxy, b.cfg.MaxDownloadBytes, b.log, callback)
 	}

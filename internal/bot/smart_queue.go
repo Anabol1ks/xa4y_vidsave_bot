@@ -36,21 +36,22 @@ type smartJob struct {
 // All state is process-local and guarded by one mutex. The queue contains only
 // unique jobs. Waiters hold admission capacity but never a media worker slot.
 type smartQueue struct {
-	mu                sync.Mutex
-	flights           map[string]*smartJob
-	pending           []*smartJob
-	running           int
-	waitingLimit      int
-	requests          int
-	users             map[int64]int
-	active            map[string]bool
-	recent            map[string]time.Time
-	userTimes         map[int64][]time.Time
-	groupTimes        map[int64][]time.Time
-	sourceCooldown    time.Duration
-	groupLimit        int
-	normalization     chan struct{}
-	normalizationWait chan struct{}
+	mu                                        sync.Mutex
+	flights                                   map[string]*smartJob
+	pending                                   []*smartJob
+	running                                   int
+	joinedTotal, rejectedTotal, timedOutTotal uint64
+	waitingLimit                              int
+	requests                                  int
+	users                                     map[int64]int
+	active                                    map[string]bool
+	recent                                    map[string]time.Time
+	userTimes                                 map[int64][]time.Time
+	groupTimes                                map[int64][]time.Time
+	sourceCooldown                            time.Duration
+	groupLimit                                int
+	normalization                             chan struct{}
+	normalizationWait                         chan struct{}
 }
 
 func (b *Bot) smart() *smartQueue {
@@ -113,17 +114,20 @@ func (q *smartQueue) admit(user, chat int64, source string, group bool) (func(),
 		}
 	}
 	if q.requests >= smartMaxRequests || q.users[user] >= smartPerUser || q.active[key] || !q.recent[key].IsZero() || len(q.recent) >= 10000 || len(q.userTimes) >= 10000 || len(q.groupTimes) >= 10000 {
+		q.rejectedTotal++
 		return nil, ErrDownloadBusy
 	}
 	ut := recentTimes(q.userTimes[user], now)
 	if len(ut) >= smartPerUserMinute {
 		q.userTimes[user] = ut
+		q.rejectedTotal++
 		return nil, ErrDownloadBusy
 	}
 	if group {
 		gt := recentTimes(q.groupTimes[chat], now)
 		if len(gt) >= q.groupLimit {
 			q.groupTimes[chat] = gt
+			q.rejectedTotal++
 			return nil, ErrDownloadBusy
 		}
 		q.groupTimes[chat] = append(gt, now)
@@ -154,9 +158,11 @@ func (q *smartQueue) join(key string) (*smartJob, bool, error) {
 	defer q.mu.Unlock()
 	if j := q.flights[key]; j != nil {
 		j.joined++
+		q.joinedTotal++
 		return j, false, nil
 	}
 	if q.running >= smartWorkers && len(q.pending) >= q.waitingLimit {
+		q.rejectedTotal++
 		return nil, false, ErrDownloadBusy
 	}
 	j := &smartJob{key: key, ready: make(chan struct{}), done: make(chan struct{}), created: time.Now()}
@@ -212,15 +218,18 @@ func (b *Bot) waitSmartSlot(ctx context.Context, j *smartJob) error {
 	defer cancel()
 	select {
 	case <-wait.Done():
+		b.recordQueueTimeout()
 		return fmt.Errorf("%w: queue wait exceeded", ErrDownloadBusy)
 	case <-j.ready:
 		if err := wait.Err(); err != nil {
+			b.recordQueueTimeout()
 			return fmt.Errorf("%w: queue wait exceeded", ErrDownloadBusy)
 		}
 		q := b.smart()
 		q.mu.Lock()
 		waiting, running := len(q.pending), q.running
 		q.mu.Unlock()
+		b.ops.QueueWait.Observe(time.Since(j.created))
 		b.log.Info("smart queue job started", zap.Duration("queue_wait", time.Since(j.created)), zap.Int("running", running), zap.Int("waiting", waiting))
 		return nil
 	}
@@ -281,3 +290,5 @@ func (b *Bot) normalizeShare(ctx context.Context, q *smartQueue, p link.Parsed) 
 	}
 	return link.NormalizeTikTok(wait, p, nil), true
 }
+
+func (b *Bot) recordQueueTimeout() { q := b.smart(); q.mu.Lock(); q.timedOutTotal++; q.mu.Unlock() }

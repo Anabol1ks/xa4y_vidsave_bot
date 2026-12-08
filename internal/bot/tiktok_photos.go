@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"xa4yy_vidsave/internal/operations"
 
 	"xa4yy_vidsave/internal/download"
 	"xa4yy_vidsave/internal/link"
@@ -72,6 +73,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 			cacheKind = "photo"
 			status = "success"
 		} else {
+			b.recordCacheSendFailure(sendErr, false)
 			status = "send_error"
 			b.errorWidgetOrText(chatID, replyID, "tiktok", "send_error", "Не удалось отправить фотографии 😕", chatKind == "private")
 		}
@@ -107,6 +109,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 			cacheKind = "photo"
 			status = "success"
 			if _, err := b.sendPhotoAlbum(chatID, replyID, nil, ids); err != nil {
+				b.recordCacheSendFailure(err, false)
 				status = "send_error"
 				b.errorWidgetOrText(chatID, replyID, "tiktok", "send_error", "Не удалось отправить фотографии 😕", chatKind == "private")
 			}
@@ -137,7 +140,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 		jobCtx, cancel := context.WithTimeout(ctx, b.mediaTimeout())
 		defer cancel()
 		var fetchErr error
-		photos, fetchErr = download.DownloadTikTokPhotos(jobCtx, parsed.Raw, b.cfg.Proxy)
+		photos, fetchErr = download.DownloadTikTokPhotos(operations.WithCounters(jobCtx, &b.ops), parsed.Raw, b.cfg.Proxy)
 		return fetchErr
 	}
 	if job != nil {

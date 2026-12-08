@@ -43,7 +43,7 @@ func main() {
 	// Accessible only on the VPS loopback interface; no public network or secrets.
 	if listen := os.Getenv("ANALYTICS_LISTEN_ADDR"); listen != "" {
 		go func() {
-			if err := statshttp.Serve(ctx, listen, store.Analytics); err != nil {
+			if err := statshttp.Serve(ctx, listen, store.Analytics, statshttp.OperationalEndpoints{Snapshot: func(c context.Context) (any, error) { return b.Operations(c) }, Ready: store.Ready}); err != nil {
 				log.Error("local analytics HTTP server failed", zap.Error(err))
 			}
 		}()

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"xa4yy_vidsave/internal/operations"
 )
 
 const (
@@ -90,6 +91,9 @@ func isSafePhotoURL(raw string) bool {
 // *canonical* TikTok /photo/ URL. The caller resolves vt/vm short links first.
 // No shell, cookies, arbitrary domains or remote-provided output paths.
 func DownloadTikTokPhotos(ctx context.Context, rawURL, proxy string) (result *PhotoResult, err error) {
+	if c := operations.FromContext(ctx); c != nil {
+		defer func() { c.ObserveExtractor("gallery-dl-photo", "tiktok", err == nil && result != nil) }()
+	}
 	if !isSafePhotoURL(rawURL) {
 		return nil, ErrPhotoBadFormat
 	}

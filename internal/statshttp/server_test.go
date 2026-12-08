@@ -65,3 +65,48 @@ func TestHTTPStatsError(t *testing.T) {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
 }
+
+func TestOperationalEndpoints(t *testing.T) {
+	ready := true
+	h := Handler(nil, OperationalEndpoints{
+		Snapshot: func(context.Context) (any, error) { return map[string]int{"schema_version": 1}, nil },
+		Ready: func(context.Context) error {
+			if !ready {
+				return errors.New("private db details")
+			}
+			return nil
+		},
+	})
+	for _, p := range []string{"/operations", "/readyz", "/healthz"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, p, nil))
+		if w.Code != 200 {
+			t.Fatal(p, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/operations", nil))
+	if w.Code != 405 {
+		t.Fatal(w.Code)
+	}
+	ready = false
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if w.Code != 503 || strings.Contains(w.Body.String(), "private db details") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if w.Code != 200 {
+		t.Fatal("liveness must not depend on database")
+	}
+}
+
+func TestOperationalEndpointError(t *testing.T) {
+	h := Handler(nil, OperationalEndpoints{Snapshot: func(context.Context) (any, error) { return nil, errors.New("private data") }})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/operations", nil))
+	if w.Code != 503 || strings.Contains(w.Body.String(), "private data") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
