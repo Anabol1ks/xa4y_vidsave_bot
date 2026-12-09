@@ -16,8 +16,8 @@ var ErrNotFound = errors.New("cache entry not found")
 // Storage — обёртка над GORM для работы с кэшем.
 type Storage struct {
 	adminTracking atomic.Bool
-	db  *gorm.DB
-	log *zap.Logger
+	db            *gorm.DB
+	log           *zap.Logger
 }
 
 // New подключается к PostgreSQL, выполняет AutoMigrate и возвращает Storage.
