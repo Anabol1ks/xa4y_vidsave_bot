@@ -22,6 +22,9 @@ type Provider interface{
  Bot(context.Context)(any,error)
  Settings(context.Context)(any,error)
  Audit(context.Context,int64,int)(any,error)
+ Deployments(context.Context,int64,int)(any,error)
+ Cache(context.Context,int64,int,string)(any,error)
+ InvalidateCache(context.Context,int64,int64)(any,error)
  UpdateSettings(context.Context,int64,SettingsPatch)(any,error)
 }
 type Options struct{
@@ -116,12 +119,18 @@ func(s *Server) ServeHTTP(w http.ResponseWriter,r *http.Request){
  case r.Method=="GET"&&r.URL.Path==Prefix+"/settings":data,e=s.opt.Provider.Settings(ctx)
  case r.Method=="GET"&&r.URL.Path==Prefix+"/audit":
   after,limit,err:=parsePage(r.URL.Query());if err!=nil{fail(w,400,"invalid_filter");return};data,e=s.opt.Provider.Audit(ctx,after,limit)
+ case r.Method=="GET"&&r.URL.Path==Prefix+"/deployments":
+  after,limit,err:=parsePage(r.URL.Query());if err!=nil{fail(w,400,"invalid_filter");return};data,e=s.opt.Provider.Deployments(ctx,after,limit)
+ case r.Method=="GET"&&r.URL.Path==Prefix+"/cache":
+  after,limit,platform,err:=parseCacheQuery(r.URL.Query());if err!=nil{fail(w,400,"invalid_filter");return};data,e=s.opt.Provider.Cache(ctx,after,limit,platform)
+ case r.Method=="POST"&&r.URL.Path==Prefix+"/cache/invalidate":
+  var patch CachePatch;if !decode(w,r,&patch){return};if patch.ID<=0||!patch.Confirm{fail(w,400,"invalid_cache_request");return};data,e=s.opt.Provider.InvalidateCache(ctx,sess.actor,patch.ID)
  case r.Method=="PATCH"&&r.URL.Path==Prefix+"/settings":
   var patch SettingsPatch;if !decode(w,r,&patch){return};if patch.Validate()!=nil{fail(w,400,"invalid_settings");return};data,e=s.opt.Provider.UpdateSettings(ctx,sess.actor,patch)
  default:fail(w,404,"not_found");return
  }
  if e!=nil{
-  switch{case errors.Is(e,ErrConflict):fail(w,409,"settings_version_conflict");case errors.Is(e,ErrInvalid):fail(w,400,"invalid_settings");default:fail(w,503,"temporarily_unavailable")};return
+  switch{case errors.Is(e,ErrCacheBusy):fail(w,409,"cache_busy");case errors.Is(e,ErrConflict):fail(w,409,"settings_version_conflict");case errors.Is(e,ErrInvalid):fail(w,400,"invalid_settings");default:fail(w,503,"temporarily_unavailable")};return
  }
  reply(w,200,data)
 }
