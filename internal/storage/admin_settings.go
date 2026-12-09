@@ -58,7 +58,7 @@ func(s *Storage) SaveAdminSettings(ctx context.Context,actor int64,p adminapi.Se
   if row.Version!=p.ExpectedVersion{return adminapi.ErrConflict}
   next:=row.Settings.Apply(p)
   // Never enable a feature disabled by the deployment ceiling; Stage 11 has no field.
-  if !next.Valid()||next.Photos&&!ceiling.Photos||next.Fallback&&!ceiling.Fallback||next.Batch&&!ceiling.Batch||next.Compression&&!ceiling.Compression{return adminapi.ErrInvalid}
+  if !next.Valid()||p.Photos!=nil&&*p.Photos&&!ceiling.Photos||p.Fallback!=nil&&*p.Fallback&&!ceiling.Fallback||p.Batch!=nil&&*p.Batch&&!ceiling.Batch||p.Compression!=nil&&*p.Compression&&!ceiling.Compression{return adminapi.ErrInvalid}
   if next==row.Settings{result=next;return nil}
   next.Version++
   if !next.Valid(){return adminapi.ErrInvalid}
