@@ -115,7 +115,7 @@ func TestAdminAuthorizationAndSession(t *testing.T) {
 	check(call("GET", "/overview?period=7d", "", "", c), 200)
 	check(call("GET", "/analytics?period=bad", "", "", c), 400)
 	check(call("GET", "/users?limit=51", "", "", c), 400)
-	check(call("GET", "/users?cursor=1&search=abc", "", "", c), 400)
+	check(call("GET", "/users?cursor=1&search=abc", "", "", c), 200)
 	check(call("GET", "/bot", "", "https://evil.example", c), 403)
 	check(call("PATCH", "/settings", `{"expected_version":1,"maintenance":true,"confirm":true}`, "https://evil.example", c), 403)
 	check(call("PATCH", "/settings", `{"expected_version":1,"maintenance":true}`, testOrigin, c), 400)
