@@ -23,7 +23,7 @@ type Storage struct {
 // New подключается к PostgreSQL, выполняет AutoMigrate и возвращает Storage.
 func New(dsn string, log *zap.Logger) (*Storage, error) {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Warn),
+		Logger: gormlogger.New(logAdapter{log}, gormlogger.Config{SlowThreshold: time.Second, LogLevel: gormlogger.Warn, ParameterizedQueries: true}),
 	})
 	if err != nil {
 		return nil, err
