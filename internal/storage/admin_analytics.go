@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"time"
+	"strings"
 
 	"gorm.io/gorm"
 	"xa4yy_vidsave/internal/adminapi"
@@ -162,6 +163,13 @@ func (s *Storage) AdminOverview(ctx context.Context, q adminapi.Query) (AdminOve
 
 type AdminUser struct {
 	ID          int64     `json:"id"`
+	TelegramUserID int64 `json:"telegram_user_id"`
+	Username string `json:"username"`
+	FirstName string `json:"first_name"`
+	LastName string `json:"last_name"`
+	TelegramLanguage string `json:"telegram_language"`
+	InterfaceLanguage string `json:"interface_language"`
+	ProfileUpdatedAt *time.Time `json:"profile_updated_at"`
 	FirstSeenAt time.Time `json:"first_seen_at"`
 	LastSeenAt  time.Time `json:"last_seen_at"`
 	Requests    int64     `json:"requests"`
@@ -177,16 +185,17 @@ func (s *Storage) AdminUsers(ctx context.Context, q adminapi.UsersQuery) (any, e
 		d = d.Where("r.id < ?", q.After)
 	}
 	if q.Search != "" {
-		d = d.Where("CAST(r.id AS text) LIKE ?", "%"+q.Search+"%")
+		term := "%"+strings.NewReplacer("!","!!","%","!%","_","!_").Replace(q.Search)+"%"
+		d = d.Where("(CAST(r.id AS text) LIKE ? ESCAPE '!' OR CAST(u.telegram_user_id AS text) LIKE ? ESCAPE '!' OR u.username ILIKE ? ESCAPE '!' OR concat_ws(' ',u.first_name,u.last_name) ILIKE ? ESCAPE '!')", term,term,term,term)
 	}
 	if q.NewOnly && q.Period != "all" {
 		start, _ := rangeStart(q.Period, time.Now().UTC())
 		d = d.Where("u.first_seen_at >= ?", start)
 	}
 	var rows []AdminUser
-	// Apply the page boundary before counting requests; no raw identity leaves the database.
-	sub := d.Select("r.id,r.telegram_user_id,u.first_seen_at,u.last_seen_at").Order("r.id DESC").Limit(q.Limit + 1)
-	e := s.db.WithContext(ctx).Table("(?) AS p", sub).Select("p.id,p.first_seen_at,p.last_seen_at,counts.requests,counts.success").Joins("CROSS JOIN LATERAL (SELECT count(*) AS requests,count(*) FILTER(WHERE status='success') AS success FROM media_requests WHERE telegram_user_id=p.telegram_user_id) AS counts").Order("p.id DESC").Scan(&rows).Error
+	// Owner-only identity projection; page before request aggregation.
+	sub := d.Select("r.id,r.telegram_user_id,u.first_seen_at,u.last_seen_at,u.username,u.first_name,u.last_name,u.telegram_language,u.interface_language,u.profile_updated_at").Order("r.id DESC").Limit(q.Limit + 1)
+	e := s.db.WithContext(ctx).Table("(?) AS p", sub).Select("p.id,p.telegram_user_id,p.first_seen_at,p.last_seen_at,p.username,p.first_name,p.last_name,p.telegram_language,p.interface_language,p.profile_updated_at,counts.requests,counts.success").Joins("CROSS JOIN LATERAL (SELECT count(*) AS requests,count(*) FILTER(WHERE status='success') AS success FROM media_requests WHERE telegram_user_id=p.telegram_user_id) AS counts").Order("p.id DESC").Scan(&rows).Error
 	if e != nil {
 		return nil, e
 	}
