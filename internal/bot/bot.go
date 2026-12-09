@@ -2,9 +2,12 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"xa4yy_vidsave/internal/adminapi"
 	"time"
 	"xa4yy_vidsave/internal/config"
 	"xa4yy_vidsave/internal/link"
@@ -18,6 +21,7 @@ import (
 
 // Bot — основная структура бота.
 type Bot struct {
+	adminSettings atomic.Pointer[adminapi.Settings]
 	api               *tgbotapi.BotAPI
 	cfg               *config.Config
 	log               *zap.Logger
@@ -162,8 +166,9 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 
 	var parsedLinks []link.Parsed
 	var truncated bool
-	if b.cfg.BatchLinksEnabled && b.cfg.SmartQueueEnabled {
-		parsedLinks, truncated = supportedBatchLinks(msg, b.cfg.AllowedHosts, smartPerUser)
+	settings := b.currentAdminSettings()
+	if settings.Batch {
+		parsedLinks, truncated = supportedBatchLinks(msg, b.cfg.AllowedHosts, settings.BatchLimit)
 	} else if parsed, ok := firstSupportedLink(msg, b.cfg.AllowedHosts); ok {
 		parsedLinks = []link.Parsed{parsed}
 	}
@@ -197,7 +202,7 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 		chatKind = "group"
 	}
 	if truncated && (isPrivate || b.downloadGate.shouldNotify(chatID)) {
-		b.sender.TextReply(chatID, replyToMessageID, "За одно сообщение обрабатываю до 3 разных ссылок. Остальные пришли отдельно.")
+		b.sender.TextReply(chatID, replyToMessageID, fmt.Sprintf("За одно сообщение обрабатываю до %d разных ссылок. Остальные пришли отдельно.", settings.BatchLimit))
 	}
 	for _, parsed := range parsedLinks {
 		if ctx.Err() != nil {
@@ -210,6 +215,14 @@ func (b *Bot) handleUpdate(ctx context.Context, upd tgbotapi.Update) {
 // Each batch item goes through the same admission, cache and queue as a single link.
 func (b *Bot) handleParsedLink(ctx context.Context, userID int64, chatKind string, chatID int64, replyToMessageID int, parsed link.Parsed) {
 	isPrivate := chatKind == "private"
+	ctx = b.withRequestSettings(ctx)
+	settings := b.requestSettings(ctx)
+	if !settings.Allows(string(parsed.LinkType)) {
+		if isPrivate || b.downloadGate.shouldNotify(chatID) {
+			b.sender.TextReply(chatID, replyToMessageID, "Загрузка временно недоступна. Попробуй позже.")
+		}
+		return
+	}
 	// TikTok short links may point to /photo/ instead of /video/.
 	// Resolve only trusted TikTok HTTPS redirects when photos are enabled.
 	if b.cfg.SmartQueueEnabled && parsed.LinkType == link.TypeTikTok {
@@ -228,7 +241,7 @@ func (b *Bot) handleParsedLink(ctx context.Context, userID int64, chatKind strin
 		} else {
 			parsed = link.NormalizeTikTok(ctx, parsed, nil)
 		}
-	} else if b.photoActive(userID) && link.IsTikTokShort(parsed) {
+	} else if settings.Photos && b.photoActive(userID) && link.IsTikTokShort(parsed) {
 		parsed = link.ResolveTikTokShort(ctx, parsed, nil)
 	}
 	if parsed.IsInstagramPost && b.instagramPostsActive() {
@@ -236,7 +249,7 @@ func (b *Bot) handleParsedLink(ctx context.Context, userID int64, chatKind strin
 		return
 	}
 	if parsed.IsPhoto {
-		if b.photoActive(userID) {
+		if settings.Photos && b.photoActive(userID) {
 			b.handleTikTokPhotos(ctx, userID, chatKind, chatID, replyToMessageID, parsed)
 		} else {
 			b.errorWidgetOrText(chatID, replyToMessageID, "tiktok", "unsupported_url", "📷 Скачивание TikTok-фотографий пока недоступно. Пришли ссылку на видео.", isPrivate)
