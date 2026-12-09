@@ -5,6 +5,7 @@ import(
  "errors"
  "os"
  "testing"
+ "time"
 
  "go.uber.org/zap"
  "xa4yy_vidsave/internal/adminapi"
@@ -13,8 +14,8 @@ func TestAdminPostgresIntegration(t *testing.T){
  dsn:=os.Getenv("VIDSAVE_TEST_DATABASE_URL");if dsn==""{t.Skip("requires disposable PostgreSQL")}
  ctx:=context.Background();s,e:=New(dsn,zap.NewNop());if e!=nil{t.Fatal(e)};defer s.Close()
  // Use dedicated admin tables; restore clean state for other integration tests.
- if e=s.db.Exec("DROP TABLE IF EXISTS admin_audit_rows,admin_config_rows,admin_user_refs").Error;e!=nil{t.Fatal(e)}
- defer func(){s.db.Exec("DELETE FROM media_requests WHERE telegram_user_id IN (98765431,98765432)");s.db.Exec("DELETE FROM bot_users WHERE telegram_user_id IN (98765431,98765432)");s.db.Exec("DROP TABLE IF EXISTS admin_audit_rows,admin_config_rows,admin_user_refs")}()
+ if e=s.db.Exec("DROP TABLE IF EXISTS admin_audit_rows,admin_config_rows,admin_user_refs,admin_runtime_starts").Error;e!=nil{t.Fatal(e)}
+ defer func(){s.db.Exec("DELETE FROM media_requests WHERE telegram_user_id IN (98765431,98765432)");s.db.Exec("DELETE FROM bot_users WHERE telegram_user_id IN (98765431,98765432)");s.db.Exec("DROP TABLE IF EXISTS admin_audit_rows,admin_config_rows,admin_user_refs,admin_runtime_starts")}()
  defaults:=adminapi.Settings{Version:1,TikTok:true,Instagram:true,YouTube:true,Batch:true,Photos:true,BatchLimit:3,UserLimit:10}
  if e=s.TouchUser(ctx,98765431);e!=nil{t.Fatal(e)}
  state,e:=s.InitAdmin(ctx,defaults);if e!=nil||state!=defaults{t.Fatalf("init: %v %+v",e,state)}
@@ -37,4 +38,13 @@ func TestAdminPostgresIntegration(t *testing.T){
  if _,e=s.AdminAudit(ctx,0,10);e!=nil{t.Fatal(e)}
  var auditCount int64
  if e=s.db.Model(&AdminAuditRow{}).Count(&auditCount).Error;e!=nil||auditCount!=1{t.Fatalf("audit count: %d %v",auditCount,e)}
+ row:=MediaCache{SourceKey:"tiktok:stage13-test-cache",TgFileID:"synthetic",SHA256:"synthetic",SizeBytes:123}
+ if e=s.Save(&row);e!=nil{t.Fatal(e)};defer s.db.Unscoped().Delete(&MediaCache{},"source_key = ?",row.SourceKey)
+ if _,e=s.AdminCache(ctx,0,10,"tiktok");e!=nil{t.Fatal(e)}
+ removed,e:=s.InvalidateAdminCache(ctx,42,int64(row.ID));if e!=nil||!removed{t.Fatalf("invalidate: %v %t",e,removed)}
+ removed,e=s.InvalidateAdminCache(ctx,42,int64(row.ID));if e!=nil||removed{t.Fatalf("repeat invalidation: %v %t",e,removed)}
+ row.ID=0;if e=s.Save(&row);e!=nil{t.Fatalf("rebuild after invalidation: %v",e)}
+ if _,e=s.AdminAudit(ctx,0,10);e!=nil{t.Fatal(e)}
+ if e=s.RecordAdminRuntimeStart(ctx,"synthetic",time.Now());e!=nil{t.Fatal(e)}
+ if _,e=s.AdminRuntimeHistory(ctx,0,10);e!=nil{t.Fatal(e)}
 }
