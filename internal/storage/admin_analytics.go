@@ -55,14 +55,15 @@ func(s *Storage) AdminAnalytics(ctx context.Context,q adminapi.Query)(AdminAnaly
   if e:=base(start.Add(-now.Sub(start)),start).Select(countsSQL).Scan(&prev).Error;e!=nil{return out,e};out.Previous=&prev
  }
  if e:=base(start,now).Select("platform AS key,"+countsSQL).Group("platform").Order("requests DESC, key").Scan(&out.Platforms).Error;e!=nil{return out,e}
- if e:=base(start,now).Where("status='success'").Select("CASE WHEN cache_kind='shared' THEN 'shared' WHEN cache_kind='sha256' THEN 'hash' WHEN cache_kind IN ('source','photo','instagram_post') THEN 'source' ELSE 'fresh' END AS key,"+countsSQL).Group("1").Order("key").Scan(&out.Delivery).Error;e!=nil{return out,e}
+ if e:=base(start,now).Where("status='success'").Select("CASE WHEN cache_kind='shared' THEN 'shared' WHEN cache_kind='sha256' THEN 'hash' WHEN cache_kind IN ('source','photo','instagram_post') THEN 'source' ELSE 'fresh' END AS key,"+countsSQL).Group("key").Order("key").Scan(&out.Delivery).Error;e!=nil{return out,e}
  if e:=base(start,now).Where("status<>'success'").Select("status,count(*) AS count").Group("status").Order("count DESC,status").Scan(&out.Errors).Error;e!=nil{return out,e}
  if e:=base(start,now).Where("status='success'").Select("count(*) AS samples,percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50_ms,percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95_ms").Scan(&out.Latency).Error;e!=nil{return out,e}
+ n=max(1,min(n,int(now.Sub(start)/time.Second)))
  step:=max(time.Second,now.Sub(start)/time.Duration(n))
  out.Timeline=make([]AdminPoint,n)
  for i:=range out.Timeline{out.Timeline[i].Start=start.Add(time.Duration(i)*step)}
  var buckets []struct{Idx int;AdminCounts}
- if e:=base(start,now).Select("LEAST(?,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (created_at - ?::timestamptz)) / ?)::int)) AS idx,"+countsSQL,n-1,start,step.Seconds()).Group("1").Order("1").Scan(&buckets).Error;e!=nil{return out,e}
+ if e:=base(start,now).Select("LEAST(?,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (created_at - ?::timestamptz)) / ?)::int)) AS idx,"+countsSQL,n-1,start,step.Seconds()).Group("idx").Order("idx").Scan(&buckets).Error;e!=nil{return out,e}
  for _,b:=range buckets{if b.Idx>=0&&b.Idx<n{out.Timeline[b.Idx].AdminCounts=b.AdminCounts}}
  return out,nil
 }
