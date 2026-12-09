@@ -48,17 +48,7 @@ jobs:
         run: npm test
       - name: Real Go API and PostgreSQL browser smoke
         working-directory: .
-        run: go test -count=1 -v -run '^TestAdminBrowserE2E
-        if: always()
-        with:
-          name: xa4y-control-prototype
-          path: |
-            frontend/dist/
-            frontend/test-results/screenshots/
-            frontend/playwright-report/
-            frontend/package-lock.json
-          retention-days: 14
- -timeout 4m ./internal/bot
+        run: go test -count=1 -v -run '^TestAdminBrowserE2E$' -timeout 4m ./internal/bot
         env:
           VIDSAVE_ADMIN_BROWSER_E2E: "1"
           VIDSAVE_TEST_DATABASE_URL: postgres://xa4ytest:test-only@127.0.0.1:55433/vidsave_test?sslmode=disable
