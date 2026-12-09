@@ -37,16 +37,22 @@ func (s *Storage) TouchUser(ctx context.Context, userID int64) error {
 	now := time.Now().UTC()
 	row := BotUser{TelegramUserID: userID, FirstSeenAt: now, LastSeenAt: now}
 	db := s.db.WithContext(ctx)
-	upsert := func(d *gorm.DB) error { return d.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "telegram_user_id"}},
-		DoUpdates: clause.Assignments(map[string]interface{}{
-			"last_seen_at": gorm.Expr("GREATEST(bot_users.last_seen_at, EXCLUDED.last_seen_at)"),
-		}),
-	}).Create(&row).Error }
-	if !s.adminTracking.Load() { return upsert(db) }
+	upsert := func(d *gorm.DB) error {
+		return d.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "telegram_user_id"}},
+			DoUpdates: clause.Assignments(map[string]interface{}{
+				"last_seen_at": gorm.Expr("GREATEST(bot_users.last_seen_at, EXCLUDED.last_seen_at)"),
+			}),
+		}).Create(&row).Error
+	}
+	if !s.adminTracking.Load() {
+		return upsert(db)
+	}
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := upsert(tx); err != nil { return err }
-		return tx.Clauses(clause.OnConflict{DoNothing:true}).Create(&AdminUserRef{TelegramUserID:userID}).Error
+		if err := upsert(tx); err != nil {
+			return err
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&AdminUserRef{TelegramUserID: userID}).Error
 	})
 }
 
