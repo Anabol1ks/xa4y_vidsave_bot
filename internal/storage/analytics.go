@@ -12,16 +12,16 @@ import (
 )
 
 type BotUser struct {
-	TelegramUserID int64     `gorm:"primaryKey"`
-	Username string `gorm:"size:128;not null;default:''"`
-	FirstName string `gorm:"size:256;not null;default:''"`
-	LastName string `gorm:"size:256;not null;default:''"`
-	TelegramLanguage string `gorm:"size:35;not null;default:''"`
-	InterfaceLanguage string `gorm:"size:8;not null;default:ru"`
-	ProfileUpdatedAt *time.Time
+	TelegramUserID             int64  `gorm:"primaryKey"`
+	Username                   string `gorm:"size:128;not null;default:''"`
+	FirstName                  string `gorm:"size:256;not null;default:''"`
+	LastName                   string `gorm:"size:256;not null;default:''"`
+	TelegramLanguage           string `gorm:"size:35;not null;default:''"`
+	InterfaceLanguage          string `gorm:"size:8;not null;default:ru"`
+	ProfileUpdatedAt           *time.Time
 	ProfileBackfillAttemptedAt *time.Time
-	FirstSeenAt    time.Time `gorm:"not null;index"`
-	LastSeenAt     time.Time `gorm:"not null;index"`
+	FirstSeenAt                time.Time `gorm:"not null;index"`
+	LastSeenAt                 time.Time `gorm:"not null;index"`
 }
 
 type MediaRequest struct {
@@ -46,19 +46,19 @@ func (s *Storage) touchUser(ctx context.Context, userID int64, profile *UserProf
 		return nil
 	}
 	now := time.Now().UTC()
-	row := BotUser{TelegramUserID: userID, FirstSeenAt: now, LastSeenAt: now, InterfaceLanguage:"ru"}
+	row := BotUser{TelegramUserID: userID, FirstSeenAt: now, LastSeenAt: now, InterfaceLanguage: "ru"}
 	updates := map[string]interface{}{"last_seen_at": gorm.Expr("GREATEST(bot_users.last_seen_at, EXCLUDED.last_seen_at)")}
 	if profile != nil {
 		row.Username, row.FirstName, row.LastName, row.TelegramLanguage = profile.Username, profile.FirstName, profile.LastName, profile.TelegramLanguage
 		row.ProfileUpdatedAt = &now
-		for _, key := range []string{"username","first_name","last_name","telegram_language","profile_updated_at"} {
-			updates[key] = gorm.Expr("CASE WHEN bot_users.profile_updated_at IS NULL OR bot_users.profile_updated_at <= EXCLUDED.profile_updated_at THEN EXCLUDED."+key+" ELSE bot_users."+key+" END")
+		for _, key := range []string{"username", "first_name", "last_name", "telegram_language", "profile_updated_at"} {
+			updates[key] = gorm.Expr("CASE WHEN bot_users.profile_updated_at IS NULL OR bot_users.profile_updated_at <= EXCLUDED.profile_updated_at THEN EXCLUDED." + key + " ELSE bot_users." + key + " END")
 		}
 	}
 	db := s.db.WithContext(ctx)
 	upsert := func(d *gorm.DB) error {
 		return d.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "telegram_user_id"}},
+			Columns:   []clause.Column{{Name: "telegram_user_id"}},
 			DoUpdates: clause.Assignments(updates),
 		}).Create(&row).Error
 	}
