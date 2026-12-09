@@ -11,7 +11,6 @@ import (
  "net"
  "net/http"
  "net/url"
- "strings"
  "time"
 )
 
@@ -138,4 +137,3 @@ func Serve(ctx context.Context,address string,handler http.Handler)error{
  go func(){select{case <-ctx.Done():c,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_ = server.Shutdown(c);case <-done:}}()
  e=server.Serve(listener);if errors.Is(e,http.ErrServerClosed){return nil};return e
 }
-var _=strings.TrimSpace
