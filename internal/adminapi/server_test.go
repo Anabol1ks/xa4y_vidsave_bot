@@ -33,6 +33,9 @@ func(*fakeProvider)Users(context.Context,UsersQuery)(any,error){return []int{1,2
 func(*fakeProvider)Bot(context.Context)(any,error){return map[string]bool{"ready":true},nil}
 func(*fakeProvider)Settings(context.Context)(any,error){return Settings{Version:1},nil}
 func(*fakeProvider)Audit(context.Context,int64,int)(any,error){return []int{},nil}
+func(*fakeProvider)Deployments(context.Context,int64,int)(any,error){return []int{},nil}
+func(*fakeProvider)Cache(context.Context,int64,int,string)(any,error){return []int{},nil}
+func(*fakeProvider)InvalidateCache(context.Context,int64,int64)(any,error){return map[string]bool{"removed":true},nil}
 func(p *fakeProvider)UpdateSettings(_ context.Context,actor int64,patch SettingsPatch)(any,error){if actor!=42{return nil,ErrInvalid};p.writes++;if patch.ExpectedVersion!=1{return nil,ErrConflict};return Settings{Version:2},nil}
 
 func TestAdminAuthorizationAndSession(t *testing.T){
@@ -70,6 +73,10 @@ func TestAdminAuthorizationAndSession(t *testing.T){
  check(call("PATCH","/settings",`{"expected_version":1,"instagram_posts":true}`,testOrigin,c),400)
  check(call("PATCH","/settings",`{"expected_version":1,"maintenance":true,"confirm":true}`,testOrigin,c),200)
  check(call("PATCH","/settings",`{"expected_version":2,"batch_limit":2}`,testOrigin,c),409)
+ check(call("GET","/deployments","","",c),200)
+ check(call("GET","/cache?platform=tiktok","","",c),200)
+ check(call("POST","/cache/invalidate",`{"id":1}`,testOrigin,c),400)
+ check(call("POST","/cache/invalidate",`{"id":1,"confirm":true}`,testOrigin,c),200)
  if p.writes!=2{t.Fatalf("provider calls: %d",p.writes)}
  now=now.Add(31*time.Minute);check(call("GET","/bot","","",c),401)
 }
