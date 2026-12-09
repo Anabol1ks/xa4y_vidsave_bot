@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"xa4yy_vidsave/internal/adminapi"
 	"time"
+	"xa4yy_vidsave/internal/adminapi"
 	"xa4yy_vidsave/internal/config"
 	"xa4yy_vidsave/internal/link"
 	"xa4yy_vidsave/internal/operations"
@@ -21,7 +21,7 @@ import (
 
 // Bot — основная структура бота.
 type Bot struct {
-	adminSettings atomic.Pointer[adminapi.Settings]
+	adminSettings     atomic.Pointer[adminapi.Settings]
 	api               *tgbotapi.BotAPI
 	cfg               *config.Config
 	log               *zap.Logger
