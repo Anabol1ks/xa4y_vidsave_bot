@@ -91,6 +91,11 @@ func recentTimes(times []time.Time, now time.Time) []time.Time {
 }
 
 func (q *smartQueue) admit(user, chat int64, source string, group bool) (func(), error) {
+	return q.admitWithLimit(user, chat, source, group, smartPerUserMinute)
+}
+
+func (q *smartQueue) admitWithLimit(user, chat int64, source string, group bool, limit int) (func(), error) {
+	limit = max(1, min(limit, smartPerUserMinute))
 	if user <= 0 {
 		user = chat
 	}
@@ -120,7 +125,7 @@ func (q *smartQueue) admit(user, chat int64, source string, group bool) (func(),
 		return nil, ErrDownloadBusy
 	}
 	ut := recentTimes(q.userTimes[user], now)
-	if len(ut) >= smartPerUserMinute {
+	if len(ut) >= limit {
 		q.userTimes[user] = ut
 		q.rejectedTotal++
 		return nil, ErrDownloadBusy
@@ -254,8 +259,12 @@ func (b *Bot) waitShared(ctx context.Context, j *smartJob) (sharedResult, error)
 }
 
 func (b *Bot) admitMedia(user, chat int64, source string, group bool, legacy bool) (func(), error) {
+	return b.admitMediaWithLimit(user, chat, source, group, legacy, smartPerUserMinute)
+}
+
+func (b *Bot) admitMediaWithLimit(user, chat int64, source string, group bool, legacy bool, limit int) (func(), error) {
 	if b.cfg.SmartQueueEnabled {
-		return b.smart().admit(user, chat, source, group)
+		return b.smart().admitWithLimit(user, chat, source, group, limit)
 	}
 	if legacy {
 		return b.downloadGate.begin(user, chat, source, group)
