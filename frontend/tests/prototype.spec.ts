@@ -8,7 +8,7 @@ const cache={id:812,platform:"tiktok",hit_count:8,created_at:start,last_used_at:
 const distribution={samples:23,p50_ms:1200,p95_ms:4200}
 function analytics(period="7d",platform="all"){
  const n=period==="24h"?{requests:30,success:29,failed:1}:platform==="tiktok"?{requests:1353,success:1320,failed:33}:counts
- return {period,generated_at:now,start,tracking_since:"2026-11-01T00:00:00Z",counts:n,previous:{requests:2000,success:1900,failed:100},success_rate:n.success/n.requests*100,timeline:[{start,...n}],platforms:[{key:"tiktok",...n}],delivery:[{key:"fresh",requests:n.success,success:n.success,failed:0}],errors:[{status:"busy",count:n.failed}],latency:distribution}
+ return {period,generated_at:now,start,tracking_since:"2026-11-01T00:00:00Z",counts:n,previous:{requests:2000,success:1900,failed:100},success_rate:n.success/n.requests*100,timeline:Array.from({length:period==="24h"?6:7},(_,i)=>{const length=period==="24h"?6:7;const split=(v:number)=>Math.floor(v/length)+(i<v%length?1:0);const success=split(n.success),failed=split(n.failed);return {start:new Date(Date.parse(start)+i*86400000).toISOString(),requests:success+failed,success,failed}}),platforms:[{key:"tiktok",...n}],delivery:[{key:"fresh",requests:n.success,success:n.success,failed:0}],errors:[{status:"busy",count:n.failed}],latency:distribution}
 }
 async function fixture(page:Page,opts:{outside?:boolean;denied?:boolean;cookieMissing?:boolean}={}){
  let state={...settings},removed=false,events:unknown[]=[],expired=false,failAnalytics=false,conflict=false
