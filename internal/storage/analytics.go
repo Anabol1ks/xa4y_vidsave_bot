@@ -19,6 +19,7 @@ type BotUser struct {
 	TelegramLanguage string `gorm:"size:35;not null;default:''"`
 	InterfaceLanguage string `gorm:"size:8;not null;default:ru"`
 	ProfileUpdatedAt *time.Time
+	ProfileBackfillAttemptedAt *time.Time
 	FirstSeenAt    time.Time `gorm:"not null;index"`
 	LastSeenAt     time.Time `gorm:"not null;index"`
 }
