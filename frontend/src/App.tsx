@@ -30,7 +30,7 @@ function Fresh({value}:{value:string}){return <span className="muted">Обнов
 function ErrorRows({rows}:{rows:{status:string;count:number}[]}){return rows?.length?<div className="list">{rows.map(r=><div className="list-row" key={r.status}><span>{errorNames[r.status]??r.status}</span><strong>{format(r.count)}</strong></div>)}</div>:<p className="empty-text">Ошибок за период не зарегистрировано</p>}
 function Overview({period,goAnalytics}:{period:Period;goAnalytics:(p?:Platform)=>void}){
  const query=useData<OverviewData>("/overview"+params({period}))
- const bot=useData<BotView>("/bot",15000)
+ const bot=useData<BotView>("/bot",30000)
  return <DataState query={query}>{o=>{
   const a=o.analytics,n=a.counts,delta=a.previous&&a.previous.success>0?(n.success/a.previous.success-1)*100:null
   const rows=a.platforms??[]
@@ -68,7 +68,7 @@ function People({period}:{period:Period}){
  <Dialog.Root open={selected!==null} onOpenChange={v=>{if(!v)setSelected(null)}}><Dialog.Portal><Dialog.Overlay className="detail-backdrop"/>{selected&&<Dialog.Content className="detail-sheet" aria-describedby={undefined}><div className="row"><Dialog.Title>Пользователь #{selected.id}</Dialog.Title><Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Закрыть"><X size={19}/></Button></Dialog.Close></div><div className="metrics"><Metric label="Запросы" value={format(selected.requests)}/><Metric label="Доставки" value={format(selected.success)}/></div><div className="list"><div className="list-row"><span>Первое обращение</span><strong>{date(selected.first_seen_at)}</strong></div><div className="list-row"><span>Последнее</span><strong>{date(selected.last_seen_at)}</strong></div></div><p className="muted">Псевдонимизированный ID. Показатели за всё время учёта.</p></Dialog.Content>}</Dialog.Portal></Dialog.Root></div>
 }
 function BotScreen(){
- const q=useData<BotView>("/bot",10000),pager=usePager()
+ const q=useData<BotView>("/bot",15000),pager=usePager()
  const history=useData<Page<RuntimeStart>>("/deployments"+params({limit:8,cursor:pager.cursor}),30000)
  return <div className="console"><DataState query={q}>{b=>{
  const r=b.runtime_since_start
