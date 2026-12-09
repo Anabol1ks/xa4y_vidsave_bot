@@ -18,6 +18,7 @@ type AdminConfigRow struct{
 type AdminAuditRow struct{
  ID int64 `gorm:"primaryKey;autoIncrement"`
  ActorID int64 `gorm:"not null"`
+ Action string `gorm:"size:40;not null;default:settings_changed"`
  BeforeJSON string `gorm:"type:text;not null"`
  AfterJSON string `gorm:"type:text;not null"`
  CreatedAt time.Time `gorm:"not null"`
@@ -29,8 +30,8 @@ type AdminUserRef struct{
 type AdminAuditEntry struct{
  ID int64 `json:"id"`
  Action string `json:"action"`
- Before adminapi.Settings `json:"before"`
- After adminapi.Settings `json:"after"`
+ Before json.RawMessage `json:"before"`
+ After json.RawMessage `json:"after"`
  CreatedAt time.Time `json:"created_at"`
 }
 
@@ -39,7 +40,7 @@ type AdminAuditEntry struct{
 func(s *Storage) InitAdmin(ctx context.Context,defaults adminapi.Settings)(adminapi.Settings,error){
  if !defaults.Valid(){return defaults,adminapi.ErrInvalid}
  d:=s.db.WithContext(ctx)
- if err:=d.AutoMigrate(&AdminConfigRow{},&AdminAuditRow{},&AdminUserRef{});err!=nil{return defaults,err}
+ if err:=d.AutoMigrate(&AdminConfigRow{},&AdminAuditRow{},&AdminUserRef{},&AdminRuntimeStart{});err!=nil{return defaults,err}
  if err:=d.Clauses(clause.OnConflict{DoNothing:true}).Create(&AdminConfigRow{ID:1,Settings:defaults}).Error;err!=nil{return defaults,err}
  var row AdminConfigRow
  if err:=d.First(&row,1).Error;err!=nil{return defaults,err}
@@ -66,7 +67,7 @@ func(s *Storage) SaveAdminSettings(ctx context.Context,actor int64,p adminapi.Se
   after,e:=json.Marshal(next);if e!=nil{return e}
   row.Settings=next
   if e=tx.Save(&row).Error;e!=nil{return e}
-  if e=tx.Create(&AdminAuditRow{ActorID:actor,BeforeJSON:string(before),AfterJSON:string(after),CreatedAt:time.Now().UTC()}).Error;e!=nil{return e}
+  if e=tx.Create(&AdminAuditRow{ActorID:actor,Action:"settings_changed",BeforeJSON:string(before),AfterJSON:string(after),CreatedAt:time.Now().UTC()}).Error;e!=nil{return e}
   result=next;return nil
  })
  return result,err
@@ -81,8 +82,9 @@ func(s *Storage) AdminAudit(ctx context.Context,cursor int64,limit int)(any,erro
  entries:=make([]AdminAuditEntry,0,min(limit,len(rows)));var next *int64
  if len(rows)>limit{rows=rows[:limit];v:=rows[len(rows)-1].ID;next=&v}
  for _,r:=range rows{
-  entry:=AdminAuditEntry{ID:r.ID,Action:"settings_changed",CreatedAt:r.CreatedAt}
-  if json.Unmarshal([]byte(r.BeforeJSON),&entry.Before)!=nil||json.Unmarshal([]byte(r.AfterJSON),&entry.After)!=nil{return nil,fmt.Errorf("invalid audit record")}
+  entry:=AdminAuditEntry{ID:r.ID,Action:r.Action,CreatedAt:r.CreatedAt}
+  if !json.Valid([]byte(r.BeforeJSON))||!json.Valid([]byte(r.AfterJSON)){return nil,fmt.Errorf("invalid audit record")}
+  entry.Before=json.RawMessage(r.BeforeJSON);entry.After=json.RawMessage(r.AfterJSON)
   entries=append(entries,entry)
  }
  return struct{Items []AdminAuditEntry `json:"items"`;Next *int64 `json:"next_cursor"`}{entries,next},nil
