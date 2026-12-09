@@ -58,6 +58,8 @@ func (b *Bot) handleCommand(chatID int64, msg *tgbotapi.Message) {
 			b.log.Warn("sendWidget failed; falling back to text stats", zap.Error(err))
 			b.sendTextStats(chatID)
 		}
+	case "admin":
+		b.sendAdminApp(chatID, msg)
 	case "ops":
 		if !msg.Chat.IsPrivate() {
 			return
