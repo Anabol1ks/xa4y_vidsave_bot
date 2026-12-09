@@ -29,8 +29,8 @@ func (b *Bot) trackUser(parent context.Context, user *tgbotapi.User) {
 	}
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
-	if err := b.store.TouchUser(ctx, user.ID); err != nil {
-		b.log.Warn("user activity tracking failed", zap.Error(err))
+	if err := b.store.TouchUserProfile(ctx, user.ID, storage.UserProfile{Username:user.UserName, FirstName:user.FirstName, LastName:user.LastName, TelegramLanguage:user.LanguageCode}); err != nil {
+		b.log.Warn("user activity tracking failed")
 	}
 }
 
