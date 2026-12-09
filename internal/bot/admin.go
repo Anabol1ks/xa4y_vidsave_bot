@@ -94,7 +94,7 @@ type adminBotView struct {
 }
 
 func (p *AdminProvider) Bot(ctx context.Context) (any, error) {
-	s, e := p.b.Operations(ctx)
+	s, e := p.b.operationsSnapshot(ctx, false)
 	if e != nil {
 		return nil, e
 	}
