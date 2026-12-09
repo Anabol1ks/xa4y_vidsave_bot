@@ -4,6 +4,9 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var ErrConflict = errors.New("settings version conflict")
@@ -121,12 +124,13 @@ func parseUsersQuery(v url.Values) (UsersQuery, error) {
 	if !ok {
 		return UsersQuery{}, ErrInvalid
 	}
-	search := v.Get("search")
-	if len(search) > 20 {
+	search := strings.TrimSpace(v.Get("search"))
+	search = strings.TrimPrefix(search, "@")
+	if !utf8.ValidString(search) || utf8.RuneCountInString(search) > 100 || len(search) > 400 {
 		return UsersQuery{}, ErrInvalid
 	}
 	for _, c := range search {
-		if c < '0' || c > '9' {
+		if unicode.IsControl(c) {
 			return UsersQuery{}, ErrInvalid
 		}
 	}

@@ -20,18 +20,18 @@ Existing widgets and text fallback remain intact.
 | 9 | Reliability/observability: latency, queue depth/wait, fallback, resource use, stale cache, temporary files | Production; owner confirmed /ops |
 | 10 | Smart compression: select size-fitting formats first; bounded FFmpeg, one transcode at a time; primary source up to 200 MiB, target up to 46 MiB | Production; real large-video Telegram smoke pending |
 | 11 | Public Instagram posts, photos, videos and ordered mixed carousels | Experimental anonymous-only implementation; enable only after successful public extraction tests |
-| 12 | Batch links per message using common bounded queue | Experimental; flag off pending CI and Telegram smoke |
-| 13 | Owner-only Telegram Mini App: authenticated operational dashboard | Future |
+| 12 | Batch links per message using common bounded queue | Production; owner confirmed three-link smoke |
+| 13 | Owner-only Telegram Mini App: authenticated operational dashboard and controls | Production; owner confirmed Telegram launch |\n| 14 | User profiles and subscription foundation | In development; no payments |
 
-## Owner Mini App (future)
+## Owner Mini App (production)
 
 Private owner-only dashboard, independent of HTML message widgets: daily/weekly
 active users, first successful downloads, success by platform, failure reasons,
 p50/p95 latency, queue/running/merged requests, cache hits, extractor health,
-CPU/RAM/disk, deployment version and alerts. Read-only first; validate signed
+bot readiness and runtime revision; no VPS resource telemetry in the Mini App. Validate signed
 Telegram initData on server, short-lived session and owner allowlist; never
 expose raw tokens, cookies, private URLs or unrestricted admin endpoints.
-No new public HTTP service or frontend deployment until this stage is approved.
+Frontend runs on Vercel; owner-only Go API via exact HTTPS ingress.
 
 ## Deferred / excluded
 
@@ -50,3 +50,5 @@ Stage 10 implementation contract: [STAGE10_SMART_COMPRESSION.md](STAGE10_SMART_C
 Stage 11 contract and source-access blocker: [STAGE11_INSTAGRAM_POSTS.md](STAGE11_INSTAGRAM_POSTS.md).
 
 Stage 12 implementation contract: [STAGE12_BATCH_LINKS.md](STAGE12_BATCH_LINKS.md).
+
+Stage 14 contract: [STAGE14_USER_PROFILES.md](STAGE14_USER_PROFILES.md).

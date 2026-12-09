@@ -37,7 +37,7 @@ test("real Go API + PostgreSQL: owner, filters, settings, cache, logout",async({
  const user=page.getByRole("button",{name:/Пользователь #/}).first()
  await user.click()
  await expect(page.getByRole("dialog")).toBeVisible()
- await expect(page.getByRole("dialog")).not.toContainText("987654321")
+ await expect(page.getByRole("dialog")).toContainText("987654321")
  await page.getByRole("button",{name:"Закрыть",exact:true}).click()
  await nav.getByRole("button",{name:"Бот",exact:true}).click()
  await expect(page.getByText("Очередь сейчас")).toBeVisible()
