@@ -4,7 +4,7 @@ import (
  "context"
  "os"
  "testing"
- "time"
+ "encoding/json"
 
  "go.uber.org/zap"
  "xa4yy_vidsave/internal/adminapi"
@@ -33,7 +33,8 @@ func TestProfileBackfillAndSearch(t *testing.T){
  if _,e=s.InitAdmin(ctx,adminapi.Settings{Version:1,TikTok:true,Instagram:true,YouTube:true,BatchLimit:3,UserLimit:10});e!=nil{t.Fatal(e)}
  for _,query:=range []string{"Новое","987654401"}{
   result,e:=s.AdminUsers(ctx,adminapi.UsersQuery{Search:query,Period:"all",Limit:10});if e!=nil{t.Fatal(e)}
-  _=result
+  raw,e:=json.Marshal(result);if e!=nil{t.Fatal(e)}
+  var page struct{Items []AdminUser `json:"items"`};if e=json.Unmarshal(raw,&page);e!=nil{t.Fatal(e)}
+  if len(page.Items)!=1||page.Items[0].TelegramUserID!=id||page.Items[0].InterfaceLanguage!="ru"{t.Fatalf("profile search mismatch for %q",query)}
  }
- _=time.Second
 }
