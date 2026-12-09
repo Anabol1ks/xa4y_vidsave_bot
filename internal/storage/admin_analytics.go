@@ -2,8 +2,8 @@ package storage
 
 import (
 	"context"
-	"time"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 	"xa4yy_vidsave/internal/adminapi"
@@ -162,18 +162,18 @@ func (s *Storage) AdminOverview(ctx context.Context, q adminapi.Query) (AdminOve
 }
 
 type AdminUser struct {
-	ID          int64     `json:"id"`
-	TelegramUserID int64 `json:"telegram_user_id"`
-	Username string `json:"username"`
-	FirstName string `json:"first_name"`
-	LastName string `json:"last_name"`
-	TelegramLanguage string `json:"telegram_language"`
-	InterfaceLanguage string `json:"interface_language"`
-	ProfileUpdatedAt *time.Time `json:"profile_updated_at"`
-	FirstSeenAt time.Time `json:"first_seen_at"`
-	LastSeenAt  time.Time `json:"last_seen_at"`
-	Requests    int64     `json:"requests"`
-	Success     int64     `json:"success"`
+	ID                int64      `json:"id"`
+	TelegramUserID    int64      `json:"telegram_user_id"`
+	Username          string     `json:"username"`
+	FirstName         string     `json:"first_name"`
+	LastName          string     `json:"last_name"`
+	TelegramLanguage  string     `json:"telegram_language"`
+	InterfaceLanguage string     `json:"interface_language"`
+	ProfileUpdatedAt  *time.Time `json:"profile_updated_at"`
+	FirstSeenAt       time.Time  `json:"first_seen_at"`
+	LastSeenAt        time.Time  `json:"last_seen_at"`
+	Requests          int64      `json:"requests"`
+	Success           int64      `json:"success"`
 }
 
 func (s *Storage) AdminUsers(ctx context.Context, q adminapi.UsersQuery) (any, error) {
@@ -185,8 +185,8 @@ func (s *Storage) AdminUsers(ctx context.Context, q adminapi.UsersQuery) (any, e
 		d = d.Where("r.id < ?", q.After)
 	}
 	if q.Search != "" {
-		term := "%"+strings.NewReplacer("!","!!","%","!%","_","!_").Replace(q.Search)+"%"
-		d = d.Where("(CAST(r.id AS text) LIKE ? ESCAPE '!' OR CAST(u.telegram_user_id AS text) LIKE ? ESCAPE '!' OR u.username ILIKE ? ESCAPE '!' OR concat_ws(' ',u.first_name,u.last_name) ILIKE ? ESCAPE '!')", term,term,term,term)
+		term := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q.Search) + "%"
+		d = d.Where("(CAST(r.id AS text) LIKE ? ESCAPE '!' OR CAST(u.telegram_user_id AS text) LIKE ? ESCAPE '!' OR u.username ILIKE ? ESCAPE '!' OR concat_ws(' ',u.first_name,u.last_name) ILIKE ? ESCAPE '!')", term, term, term, term)
 	}
 	if q.NewOnly && q.Period != "all" {
 		start, _ := rangeStart(q.Period, time.Now().UTC())
