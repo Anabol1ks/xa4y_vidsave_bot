@@ -20,5 +20,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/admin/v1/:path*",
+      "destination": "https://api.xa4y.ru/api/admin/v1/:path*"
+    }
   ]
 }
