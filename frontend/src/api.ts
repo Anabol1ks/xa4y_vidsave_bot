@@ -12,7 +12,7 @@ export type Analytics = {
  errors:ErrorRow[]; latency:Distribution
 }
 export type Overview = {analytics:Analytics;users_since_tracking:number;active_users:number;new_users:number;dau:number;wau:number;mau:number;historical_cached_links:number}
-export type User = {id:number;first_seen_at:string;last_seen_at:string;requests:number;success:number}
+export type User = {id:number;telegram_user_id?:number;username?:string;first_name?:string;last_name?:string;telegram_language?:string;interface_language?:string;profile_updated_at?:string|null;first_seen_at:string;last_seen_at:string;requests:number;success:number}
 export type Page<T> = {items:T[];next_cursor:number|null}
 export type Settings = {version:number;maintenance:boolean;tiktok:boolean;instagram:boolean;youtube:boolean;photos:boolean;fallback:boolean;compression:boolean;batch:boolean;batch_limit:number;user_limit:number}
 export type SettingsView = {desired:Settings;effective:Settings;deployment_ceilings:Settings;smart_queue_locked:boolean;instagram_posts_locked:boolean}
