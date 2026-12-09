@@ -2,6 +2,8 @@ package storage
 
 import (
 	"errors"
+ stdlog "log"
+ "os"
 	"sync/atomic"
 	"time"
 
@@ -23,7 +25,7 @@ type Storage struct {
 // New подключается к PostgreSQL, выполняет AutoMigrate и возвращает Storage.
 func New(dsn string, log *zap.Logger) (*Storage, error) {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
+		Logger: gormlogger.New(stdlog.New(os.Stderr,"",stdlog.LstdFlags),gormlogger.Config{SlowThreshold:time.Second,LogLevel:gormlogger.Warn,ParameterizedQueries:true}),
 	})
 	if err != nil {
 		return nil, err
