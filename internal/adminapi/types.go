@@ -8,6 +8,8 @@ import (
 
 var ErrConflict=errors.New("settings version conflict")
 var ErrInvalid=errors.New("invalid settings")
+var ErrCacheBusy=errors.New("cache invalidation requires idle queue")
+type CachePatch struct{ID int64 `json:"id"`;Confirm bool `json:"confirm"`}
 type Query struct{Period,Platform,Chat string}
 type UsersQuery struct{After int64;Limit int;Search string;NewOnly bool;Period string}
 func single(v url.Values,keys ...string)bool{
@@ -28,6 +30,9 @@ func page(v url.Values)(int64,int,error){
  if v.Get("cursor")!=""{after,e=strconv.ParseInt(v.Get("cursor"),10,64);if e!=nil||after<0{return 0,0,ErrInvalid}}
  if v.Get("limit")!=""{limit,e=strconv.Atoi(v.Get("limit"));if e!=nil||limit<1||limit>50{return 0,0,ErrInvalid}}
  return after,limit,nil
+}
+func parseCacheQuery(v url.Values)(int64,int,string,error){
+ if !single(v,"cursor","limit","platform"){return 0,0,"",ErrInvalid};c,l,e:=page(v);if e!=nil{return 0,0,"",e};p:=v.Get("platform");switch p{case "","all":p="";case "tiktok","instagram","youtube":default:return 0,0,"",ErrInvalid};return c,l,p,nil
 }
 func parsePage(v url.Values)(int64,int,error){if !single(v,"cursor","limit"){return 0,0,ErrInvalid};return page(v)}
 func parseUsersQuery(v url.Values)(UsersQuery,error){
