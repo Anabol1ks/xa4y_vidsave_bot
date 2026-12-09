@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "status": "owner-approved-core-palette",
+  "dark": {
+    "background": "#101113",
+    "surface": "#202226",
+    "foreground": "#F4F4F5",
+    "mutedForeground": "#A1A1AA",
+    "accent": "#818CF8",
+    "success": "#22C55E",
+    "successForeground": "#4ADE80",
+    "danger": "#EF4444"
+  },
+  "light": {
+    "background": "#F6F7F9",
+    "foreground": "#18181B",
+    "mutedForeground": "#71717A",
+    "accent": "#6366F1",
+    "successForeground": "#15803D"
+  },
+  "proposedExtensions": {
+    "lightSurface": "#FFFFFF",
+    "note": "Additional surface token not in the original approved preview; other semantic tokens to be derived and verified in Stage 13.2."
+  },
+  "typography": {
+    "family": "Geist",
+    "fallback": "system-ui, sans-serif",
+    "numericVariant": "tabular-nums"
+  }
+}

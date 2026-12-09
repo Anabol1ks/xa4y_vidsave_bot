@@ -9,7 +9,7 @@ import (
 )
 
 func (b *Bot) compressionEnabled() bool {
-	return b.cfg != nil && b.cfg.SmartQueueEnabled && b.cfg.SmartCompressionEnabled
+	return b.currentAdminSettings().Compression
 }
 func (b *Bot) videoSendLimit() int64 {
 	return min(b.cfg.MaxDownloadBytes, int64(telegramMaxFileSize))

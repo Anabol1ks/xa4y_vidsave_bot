@@ -58,6 +58,8 @@ func (b *Bot) handleCommand(chatID int64, msg *tgbotapi.Message) {
 			b.log.Warn("sendWidget failed; falling back to text stats", zap.Error(err))
 			b.sendTextStats(chatID)
 		}
+	case "admin":
+		b.sendAdminApp(chatID, msg)
 	case "ops":
 		if !msg.Chat.IsPrivate() {
 			return
@@ -146,7 +148,7 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	sourceKey := storage.SourceKeyFromParsed(string(parsed.LinkType), parsed.VideoID)
 	staged := b.downloadWidgetActive(userID)
 	if staged || b.cfg.SmartQueueEnabled {
-		release, err := b.admitMedia(userID, chatID, sourceKey, chatKind == "group", staged)
+		release, err := b.admitMediaWithLimit(userID, chatID, sourceKey, chatKind == "group", staged, b.requestSettings(ctx).UserLimit)
 		if err != nil {
 			status = "busy"
 			if b.downloadGate.shouldNotify(chatID) {
@@ -249,11 +251,11 @@ func (b *Bot) handleDownload(ctx context.Context, userID int64, chatKind string,
 	var result *download.VideoResult
 	if job != nil {
 		jobCtx, cancel := context.WithTimeout(ctx, b.mediaTimeout())
-		if b.compressionEnabled() {
+		if b.requestSettings(ctx).Compression {
 			jobCtx = download.WithVideoPolicy(jobCtx, b.cfg.MaxDownloadBytes, b.videoSendLimit())
 		}
 		result, err = b.extractVideo(jobCtx, parsed, callback)
-		if err == nil && b.compressionEnabled() {
+		if err == nil && b.requestSettings(ctx).Compression {
 			progress.stage("preparing")
 			result, err = b.prepareSmartVideo(jobCtx, result)
 		}
@@ -455,7 +457,7 @@ func (b *Bot) downloadVideoWithLimit(ctx context.Context, parsed link.Parsed) (*
 		return nil, ctx.Err()
 	}
 
-	if b.cfg.TikTokVideoFallbackEnabled && parsed.LinkType == link.TypeTikTok {
+	if b.requestSettings(ctx).Fallback && parsed.LinkType == link.TypeTikTok {
 		jobCtx, cancel := context.WithTimeout(ctx, b.cfg.DownloadExecutionTimeout)
 		defer cancel()
 		return b.extractVideo(jobCtx, parsed, nil)
@@ -466,7 +468,7 @@ func (b *Bot) downloadVideoWithLimit(ctx context.Context, parsed link.Parsed) (*
 // Both extractors share the same slot, execution deadline and request event.
 func (b *Bot) extractVideo(ctx context.Context, parsed link.Parsed, callback func(download.ProgressEvent)) (*download.VideoResult, error) {
 	ctx = operations.WithCounters(ctx, &b.ops)
-	if b.cfg.TikTokVideoFallbackEnabled && parsed.LinkType == link.TypeTikTok && !parsed.IsPhoto {
+	if b.requestSettings(ctx).Fallback && parsed.LinkType == link.TypeTikTok && !parsed.IsPhoto {
 		return download.DownloadTikTokVideoWithFallback(ctx, parsed.Raw, b.cfg.Proxy, b.cfg.MaxDownloadBytes, b.log, callback)
 	}
 	return download.DownloadVideoWithProgress(ctx, parsed.Raw, b.cfg.Proxy, parsed.LinkType, b.log, callback)
@@ -496,6 +498,10 @@ func (b *Bot) handleInlineQuery(q *tgbotapi.InlineQuery) {
 		return
 	}
 
+	if b.adminSettings.Load() != nil && !b.currentAdminSettings().Allows(strings.SplitN(text, ":", 2)[0]) {
+		_, _ = b.api.Request(tgbotapi.InlineConfig{InlineQueryID: q.ID, Results: []interface{}{}, IsPersonal: true, CacheTime: 0})
+		return
+	}
 	cached, err := b.store.Lookup(text)
 	if err != nil {
 		b.log.Debug("inline query: cache miss", zap.String("query", text))
@@ -515,6 +521,10 @@ func (b *Bot) handleInlineQuery(q *tgbotapi.InlineQuery) {
 		CacheTime:     300,
 	}
 
+	if b.adminSettings.Load() != nil {
+		resp.CacheTime = 0
+		resp.IsPersonal = true
+	}
 	if _, err := b.api.Request(resp); err != nil {
 		b.log.Error("inline query failed", zap.Error(err))
 	}

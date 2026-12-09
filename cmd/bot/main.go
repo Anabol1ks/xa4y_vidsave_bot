@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+	"xa4yy_vidsave/internal/adminapi"
 	"xa4yy_vidsave/internal/bot"
 	"xa4yy_vidsave/internal/config"
 	"xa4yy_vidsave/internal/logger"
@@ -49,5 +51,23 @@ func main() {
 		}()
 	}
 
+	// Explicit opt-in; production is unchanged until the owner enables the API.
+	if os.Getenv("ADMIN_API_ENABLED") == "true" {
+		initCtx, done := context.WithTimeout(ctx, 30*time.Second)
+		provider, err := b.InitAdmin(initCtx)
+		done()
+		if err != nil {
+			log.Fatal("admin API initialization failed", zap.Error(err))
+		}
+		handler, err := adminapi.New(adminapi.Options{BotToken: cfg.BotToken, Origin: os.Getenv("ADMIN_APP_ORIGIN"), Owners: cfg.AdminTelegramIDs, Provider: provider})
+		if err != nil {
+			log.Fatal("admin API configuration invalid", zap.Error(err))
+		}
+		go func() {
+			if err := adminapi.Serve(ctx, "127.0.0.1:18874", handler); err != nil {
+				log.Error("admin API listener failed", zap.Error(err))
+			}
+		}()
+	}
 	b.Run(ctx)
 }

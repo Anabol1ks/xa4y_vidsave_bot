@@ -36,7 +36,15 @@ func revision() string {
 	return ""
 }
 func (b *Bot) Operations(ctx context.Context) (OperationalSnapshot, error) {
-	a := OperationalSnapshot{SchemaVersion: 1, InstagramPostsEnabled: b.instagramPostsActive(), CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot(), Resources: operations.ResourcesSnapshot()}
+	return b.operationsSnapshot(ctx, true)
+}
+
+// Mini App does not need VPS resource probes.
+func (b *Bot) operationsSnapshot(ctx context.Context, includeResources bool) (OperationalSnapshot, error) {
+	a := OperationalSnapshot{SchemaVersion: 1, InstagramPostsEnabled: b.instagramPostsActive(), CompressionEnabled: b.compressionEnabled(), GeneratedAt: time.Now().UTC(), StartedAt: b.startedAt.UTC(), Revision: revision(), Runtime: b.ops.Snapshot()}
+	if includeResources {
+		a.Resources = operations.ResourcesSnapshot()
+	}
 	if b.cfg.SmartQueueEnabled {
 		q := b.smart()
 		q.mu.Lock()

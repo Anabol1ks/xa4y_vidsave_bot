@@ -56,7 +56,7 @@ func (b *Bot) handleTikTokPhotos(ctx context.Context, userID int64, chatKind str
 		return
 	}
 	sourceKey := "tiktok-photo:" + parsed.VideoID
-	release, err := b.admitMedia(userID, chatID, sourceKey, chatKind == "group", true)
+	release, err := b.admitMediaWithLimit(userID, chatID, sourceKey, chatKind == "group", true, b.requestSettings(ctx).UserLimit)
 	if err != nil {
 		status = "busy"
 		if b.downloadGate.shouldNotify(chatID) {

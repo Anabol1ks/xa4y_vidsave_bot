@@ -1,0 +1,66 @@
+name: Frontend prototype
+on:
+  pull_request:
+    paths:
+      - 'internal/adminapi/**'
+      - 'internal/bot/**'
+      - 'internal/storage/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'frontend/**'
+      - '.github/workflows/frontend-preview.yml'
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: vidsave_test
+          POSTGRES_USER: xa4ytest
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U xa4ytest -d vidsave_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: UI tests
+        run: npm test
+      - name: Real Go API and PostgreSQL browser smoke
+        working-directory: .
+        run: go test -count=1 -v -run '^TestAdminBrowserE2E$' -timeout 4m ./internal/bot
+        env:
+          VIDSAVE_ADMIN_BROWSER_E2E: "1"
+          VIDSAVE_TEST_DATABASE_URL: postgres://xa4ytest:test-only@127.0.0.1:55433/vidsave_test?sslmode=disable
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xa4y-control-prototype
+          path: |
+            frontend/dist/
+            frontend/test-results/screenshots/
+            frontend/playwright-report/
+            frontend/package-lock.json
+          retention-days: 14

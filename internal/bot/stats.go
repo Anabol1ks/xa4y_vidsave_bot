@@ -51,6 +51,9 @@ func (b *Bot) installCommandMenu() {
 func (b *Bot) installOwnerCommandMenu(id int64, public []tgbotapi.BotCommand) {
 	commands := append([]tgbotapi.BotCommand(nil), public...)
 	commands = append(commands, tgbotapi.BotCommand{Command: "stats", Description: "Закрытая статистика"}, tgbotapi.BotCommand{Command: "ops", Description: "Состояние бота и очереди"})
+	if b.adminAppURL() != "" {
+		commands = append(commands, tgbotapi.BotCommand{Command: "admin", Description: "Панель управления"})
+	}
 	scope := tgbotapi.NewBotCommandScopeChat(id)
 	if _, err := b.api.Request(tgbotapi.NewSetMyCommandsWithScope(scope, commands...)); err != nil {
 		b.log.Warn("cannot update owner command menu", zap.Int64("owner_id", id), zap.Error(err))
