@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -14,6 +15,7 @@ var ErrNotFound = errors.New("cache entry not found")
 
 // Storage — обёртка над GORM для работы с кэшем.
 type Storage struct {
+	adminTracking atomic.Bool
 	db  *gorm.DB
 	log *zap.Logger
 }
