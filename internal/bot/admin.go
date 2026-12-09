@@ -44,6 +44,7 @@ func(b *Bot) InitAdmin(ctx context.Context)(*AdminProvider,error){
  if b.cfg==nil||!b.cfg.SmartQueueEnabled||b.cfg.InstagramPostsEnabled{return nil,errors.New("admin API requires smart queue and Stage 11 disabled")}
  if len(b.cfg.AdminTelegramIDs)==0{return nil,errors.New("admin owner allowlist required")}
  state,e:=b.store.InitAdmin(ctx,b.adminDefaults());if e!=nil{return nil,e}
+ if e=b.store.RecordAdminRuntimeStart(ctx,revision(),b.startedAt);e!=nil{return nil,e}
  b.adminSettings.Store(&state)
  return &AdminProvider{b:b},nil
 }
@@ -87,5 +88,13 @@ func(p *AdminProvider) UpdateSettings(ctx context.Context,actor int64,patch admi
  state,e:=p.b.store.SaveAdminSettings(ctx,actor,patch,p.b.adminDefaults());if e!=nil{return nil,e}
  p.b.adminSettings.Store(&state)
  return p.Settings(ctx)
+}
+func(p *AdminProvider) Deployments(ctx context.Context,cursor int64,limit int)(any,error){return p.b.store.AdminRuntimeHistory(ctx,cursor,limit)}
+func(p *AdminProvider) Cache(ctx context.Context,cursor int64,limit int,platform string)(any,error){return p.b.store.AdminCache(ctx,cursor,limit,platform)}
+func(p *AdminProvider) InvalidateCache(ctx context.Context,actor,id int64)(any,error){
+ q:=p.b.smart();q.mu.Lock();defer q.mu.Unlock()
+ if q.requests!=0||q.running!=0||len(q.pending)!=0{return nil,adminapi.ErrCacheBusy}
+ // Only cached metadata is deleted; already delivered Telegram media is unaffected.
+ removed,e:=p.b.store.InvalidateAdminCache(ctx,actor,id);if e!=nil{return nil,e};return map[string]any{"removed":removed,"id":id},nil
 }
 var _ adminapi.Provider=(*AdminProvider)(nil)
